@@ -1,0 +1,424 @@
+{
+  "generatedAt": "2026-12-07T12:09:55.137Z",
+  "sponsor": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
+  "counter": "0x409cc749cD3797DCb7398D675F9DcD49a4422170",
+  "otherApp": "0x51e6A9f5Ac56a4011A4F2BFc47E08ABe24e724db",
+  "policy": {
+    "maxGasPerCall": "250000",
+    "cooldownSeconds": "10",
+    "maxFeePerGas": "2000000000",
+    "allowValue": false
+  },
+  "snapshots": {
+    "initial": {
+      "block": "34124147",
+      "accounts": [
+        {
+          "role": "ACCOUNT_A",
+          "address": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+          "exists": true,
+          "nonce": "0",
+          "balanceWei": "3000000000000000",
+          "quota": {
+            "txLimit": 20,
+            "txUsed": 0,
+            "budgetWei": "5000000000000000",
+            "spentWei": "0",
+            "lastSponsoredAt": 0
+          },
+          "faucetAllowanceWei": "10000000000000000"
+        },
+        {
+          "role": "ACCOUNT_B",
+          "address": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
+          "exists": true,
+          "nonce": "0",
+          "balanceWei": "3000000000000000",
+          "quota": {
+            "txLimit": 20,
+            "txUsed": 0,
+            "budgetWei": "5000000000000000",
+            "spentWei": "0",
+            "lastSponsoredAt": 0
+          },
+          "faucetAllowanceWei": "10000000000000000"
+        },
+        {
+          "role": "ACCOUNT_C",
+          "address": "0x6479ec3C263F906e007808D9fE04cc2181128190",
+          "exists": true,
+          "nonce": "0",
+          "balanceWei": "3000000000000000",
+          "quota": {
+            "txLimit": 0,
+            "txUsed": 0,
+            "budgetWei": "0",
+            "spentWei": "0",
+            "lastSponsoredAt": 0
+          },
+          "faucetAllowanceWei": "10000000000000000"
+        }
+      ],
+      "vault": {
+        "payer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
+        "lockedWei": "3850000000000000000",
+        "maxGasPriceWei": "1000000000",
+        "waterLevelWei": "20000000000000000000",
+        "shortfallWei": "16150000000000000000",
+        "pendingWithdrawalWei": "0"
+      }
+    },
+    "quotaAfterControl": {
+      "ACCOUNT_A": {
+        "txLimit": 20,
+        "txUsed": 0,
+        "budgetWei": "5000000000000000",
+        "spentWei": "0",
+        "lastSponsoredAt": 0
+      },
+      "ACCOUNT_B": {
+        "txLimit": 20,
+        "txUsed": 0,
+        "budgetWei": "5000000000000000",
+        "spentWei": "0",
+        "lastSponsoredAt": 0
+      },
+      "ACCOUNT_C": {
+        "txLimit": 0,
+        "txUsed": 0,
+        "budgetWei": "0",
+        "spentWei": "0",
+        "lastSponsoredAt": 0
+      }
+    },
+    "afterIdentityCases": {
+      "ACCOUNT_A": {
+        "txLimit": 20,
+        "txUsed": 0,
+        "budgetWei": "5000000000000000",
+        "spentWei": "0",
+        "lastSponsoredAt": 0
+      },
+      "ACCOUNT_B": {
+        "txLimit": 20,
+        "txUsed": 0,
+        "budgetWei": "5000000000000000",
+        "spentWei": "0",
+        "lastSponsoredAt": 0
+      },
+      "ACCOUNT_C": {
+        "txLimit": 0,
+        "txUsed": 0,
+        "budgetWei": "0",
+        "spentWei": "0",
+        "lastSponsoredAt": 0
+      }
+    },
+    "final": {
+      "block": "34124336",
+      "accounts": [
+        {
+          "role": "ACCOUNT_A",
+          "address": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+          "exists": true,
+          "nonce": "8",
+          "balanceWei": "2641364000000000",
+          "quota": {
+            "txLimit": 20,
+            "txUsed": 1,
+            "budgetWei": "5000000000000000",
+            "spentWei": "200000000000000",
+            "lastSponsoredAt": 1796645322
+          },
+          "faucetAllowanceWei": "10000000000000000"
+        },
+        {
+          "role": "ACCOUNT_B",
+          "address": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
+          "exists": true,
+          "nonce": "2",
+          "balanceWei": "2918956000000000",
+          "quota": {
+            "txLimit": 20,
+            "txUsed": 1,
+            "budgetWei": "5000000000000000",
+            "spentWei": "200000000000000",
+            "lastSponsoredAt": 1796645383
+          },
+          "faucetAllowanceWei": "9850254000000000"
+        },
+        {
+          "role": "ACCOUNT_C",
+          "address": "0x6479ec3C263F906e007808D9fE04cc2181128190",
+          "exists": true,
+          "nonce": "3",
+          "balanceWei": "2870616000000000",
+          "quota": {
+            "txLimit": 0,
+            "txUsed": 0,
+            "budgetWei": "0",
+            "spentWei": "0",
+            "lastSponsoredAt": 0
+          },
+          "faucetAllowanceWei": "10000000000000000"
+        }
+      ],
+      "vault": {
+        "payer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
+        "lockedWei": "3850000000000000000",
+        "maxGasPriceWei": "1000000000",
+        "waterLevelWei": "20000000000000000000",
+        "shortfallWei": "16150000000000000000",
+        "pendingWithdrawalWei": "0"
+      }
+    }
+  },
+  "sponsored": [
+    {
+      "label": "A via QuotaGuardSponsor",
+      "payer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
+      "admission": "rejected",
+      "rpcError": "errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL",
+      "vaultCheck": "locked 3.85 PHRS, water level M×G×P = 1000×20000000×1 gwei = 20 PHRS, short by 16.15 PHRS"
+    }
+  ],
+  "control": {
+    "label": "B control via FaucetSponsor",
+    "payer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+    "admission": "accepted",
+    "hash": "0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
+    "explorer": "https://atlantic.pharosscan.xyz/tx/0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
+    "attribution": {
+      "hash": "0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
+      "type": "0x53",
+      "block": "34124155",
+      "status": "success",
+      "sender": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
+      "designatedPayer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+      "gasLimit": "149746",
+      "gasUsed": "88368",
+      "effectiveGasPrice": "1000000000",
+      "feeWei": "88368000000000",
+      "valueWei": "0",
+      "senderBalanceBefore": "3000000000000000",
+      "senderBalanceAfter": "3000000000000000",
+      "senderDeltaWei": "0",
+      "senderFeeChargedWei": "0",
+      "vault": {
+        "lockedBefore": "999998611335000000000",
+        "lockedAfter": "999998522967000000000",
+        "deltaWei": "-88368000000000",
+        "sponsoredFeesInBlockWei": "88368000000000",
+        "sponsoredTxsInBlock": 1,
+        "otherVaultWritesInBlock": 0,
+        "settlementMatches": true
+      },
+      "paidBy": "payer vault",
+      "logs": 2,
+      "explanation": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 88368000000000 wei in block 34124155, matching the block's sponsored fees (1 tx) = yes."
+    },
+    "vaultCheck": "locked 999.998611335 PHRS, water level M×G×P = 1000×20000000×20 gwei = 400 PHRS"
+  },
+  "cases": [
+    {
+      "hash": "0xd900ce254ae121b0e72121c9876e7eb2b290714378d1a1d98fc1bdb5c1843aca",
+      "block": "34124173",
+      "status": "reverted",
+      "gasUsed": "32310",
+      "feePaidBySenderWei": "32310000000000",
+      "observedReason": "Denied(SenderMismatch)",
+      "id": "A1",
+      "group": "A: identity and call isolation",
+      "title": "C submits a context that names A as the sender",
+      "caller": "0x6479ec3C263F906e007808D9fE04cc2181128190",
+      "expected": "Denied(SenderMismatch)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0xd900ce254ae121b0e72121c9876e7eb2b290714378d1a1d98fc1bdb5c1843aca"
+    },
+    {
+      "hash": "0x1be2550f5ebb88b8342034891eda68f667404a0313f40fb0eb973fb4722deba4",
+      "block": "34124178",
+      "status": "reverted",
+      "gasUsed": "45776",
+      "feePaidBySenderWei": "45776000000000",
+      "observedReason": "Denied(VoucherInvalid)",
+      "id": "A2",
+      "group": "A: identity and call isolation",
+      "title": "C presents A's voucher for its own request",
+      "caller": "0x6479ec3C263F906e007808D9fE04cc2181128190",
+      "expected": "Denied(VoucherInvalid)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x1be2550f5ebb88b8342034891eda68f667404a0313f40fb0eb973fb4722deba4"
+    },
+    {
+      "hash": "0xcfcbf554848dae149efdc70e64c306ba68d41980db111390f6c5623d4572502e",
+      "block": "34124186",
+      "status": "reverted",
+      "gasUsed": "51298",
+      "feePaidBySenderWei": "51298000000000",
+      "observedReason": "Denied(NoQuota)",
+      "id": "A3",
+      "group": "A: identity and call isolation",
+      "title": "C, with no quota, asks with its own valid voucher",
+      "caller": "0x6479ec3C263F906e007808D9fE04cc2181128190",
+      "expected": "Denied(NoQuota)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0xcfcbf554848dae149efdc70e64c306ba68d41980db111390f6c5623d4572502e"
+    },
+    {
+      "hash": "0x21b1f682519fe448a5edfa65ddbfba5a079a55508da0de3ff10e203a8488914f",
+      "block": "34124194",
+      "status": "reverted",
+      "gasUsed": "33905",
+      "feePaidBySenderWei": "33905000000000",
+      "observedReason": "Denied(TargetNotAllowed)",
+      "id": "A4",
+      "group": "A: identity and call isolation",
+      "title": "A calls ping on a contract that is not allowlisted",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "Denied(TargetNotAllowed)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x21b1f682519fe448a5edfa65ddbfba5a079a55508da0de3ff10e203a8488914f"
+    },
+    {
+      "hash": "0x08b4eccd4fa940578a096abe7faaf22ed633ed04ac541f84a8bc6f77ea898f42",
+      "block": "34124201",
+      "status": "reverted",
+      "gasUsed": "36994",
+      "feePaidBySenderWei": "36994000000000",
+      "observedReason": "Denied(SelectorNotAllowed)",
+      "id": "A5",
+      "group": "A: identity and call isolation",
+      "title": "A calls pong, a selector that is not allowlisted",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "Denied(SelectorNotAllowed)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x08b4eccd4fa940578a096abe7faaf22ed633ed04ac541f84a8bc6f77ea898f42"
+    },
+    {
+      "hash": "0x593a4e85420a0d973e83219447b198066650b23653deac164f55fcf68158bae0",
+      "block": "34124208",
+      "status": "reverted",
+      "gasUsed": "32340",
+      "feePaidBySenderWei": "32340000000000",
+      "observedReason": "Denied(ValueNotAllowed)",
+      "id": "A6",
+      "group": "A: identity and call isolation",
+      "title": "A attaches 1 wei of value",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "Denied(ValueNotAllowed)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x593a4e85420a0d973e83219447b198066650b23653deac164f55fcf68158bae0"
+    },
+    {
+      "hash": "0x7880f2e37f8559c333c16389a0706f3d1fd39a4e3e93564a6571eb5c880a6ddc",
+      "block": "34124245",
+      "status": "reverted",
+      "gasUsed": "37190",
+      "feePaidBySenderWei": "37190000000000",
+      "observedReason": "Denied(GasLimitTooHigh)",
+      "id": "A7",
+      "group": "A: identity and call isolation",
+      "title": "A asks for gasLimit 250001, one above the cap",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "Denied(GasLimitTooHigh)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x7880f2e37f8559c333c16389a0706f3d1fd39a4e3e93564a6571eb5c880a6ddc"
+    },
+    {
+      "hash": "0x724c2e49be2d925f6bce737e8d27d77b8b3671f46d3bd41dd88effa13d132590",
+      "block": "34124281",
+      "status": "reverted",
+      "gasUsed": "37252",
+      "feePaidBySenderWei": "37252000000000",
+      "observedReason": "Denied(FeeTooHigh)",
+      "id": "A8",
+      "group": "A: identity and call isolation",
+      "title": "A offers maxFeePerGas 2000000001 wei, one above the cap",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "Denied(FeeTooHigh)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x724c2e49be2d925f6bce737e8d27d77b8b3671f46d3bd41dd88effa13d132590"
+    },
+    {
+      "hash": "0x7a1a8307d92c296bc6f5dabb528cead99c30ec5042c2e7d4d14764e43ad8ccce",
+      "block": "34124291",
+      "status": "success",
+      "gasUsed": "81044",
+      "feePaidBySenderWei": "81044000000000",
+      "observedReason": "None (accepted)",
+      "sponsoredEvent": {
+        "sender": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+        "target": "0x409cc749cD3797DCb7398D675F9DcD49a4422170",
+        "selector": "0x773acdef",
+        "txNonce": "0",
+        "reservedWei": "200000000000000",
+        "txUsed": "1",
+        "spentWei": "200000000000000"
+      },
+      "id": "B1",
+      "group": "B: fee attribution and quota accounting",
+      "title": "A makes a valid request",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "None (accepted)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x7a1a8307d92c296bc6f5dabb528cead99c30ec5042c2e7d4d14764e43ad8ccce"
+    },
+    {
+      "hash": "0x037bf48aa9997b33e81a6cc3a726149434cb0be8d6888d97902ec768018840ae",
+      "block": "34124297",
+      "status": "reverted",
+      "gasUsed": "48306",
+      "feePaidBySenderWei": "48306000000000",
+      "observedReason": "Denied(VoucherUsed)",
+      "id": "B2",
+      "group": "B: fee attribution and quota accounting",
+      "title": "A replays the voucher of B1",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "Denied(VoucherUsed)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x037bf48aa9997b33e81a6cc3a726149434cb0be8d6888d97902ec768018840ae"
+    },
+    {
+      "hash": "0x7dd63aa5bcd939ea3069879fe8ea901d72c059768e3aa384be071f9ca86b3785",
+      "block": "34124305",
+      "status": "reverted",
+      "gasUsed": "51605",
+      "feePaidBySenderWei": "51605000000000",
+      "observedReason": "Denied(CooldownActive)",
+      "id": "B3",
+      "group": "B: fee attribution and quota accounting",
+      "title": "A asks again within the cooldown, with a fresh voucher",
+      "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "expected": "Denied(CooldownActive)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x7dd63aa5bcd939ea3069879fe8ea901d72c059768e3aa384be071f9ca86b3785"
+    },
+    {
+      "hash": "0xdf65ec05cf77b2b9c587fb5cfcc9e2170796b8709ca4f7fc297cf27cf1af27ad",
+      "block": "34124333",
+      "status": "success",
+      "gasUsed": "81044",
+      "feePaidBySenderWei": "81044000000000",
+      "observedReason": "None (accepted)",
+      "sponsoredEvent": {
+        "sender": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
+        "target": "0x409cc749cD3797DCb7398D675F9DcD49a4422170",
+        "selector": "0x773acdef",
+        "txNonce": "0",
+        "reservedWei": "200000000000000",
+        "txUsed": "1",
+        "spentWei": "200000000000000"
+      },
+      "id": "B4",
+      "group": "B: fee attribution and quota accounting",
+      "title": "B makes a valid request after all of the above",
+      "caller": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
+      "expected": "None (accepted)",
+      "pass": true,
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0xdf65ec05cf77b2b9c587fb5cfcc9e2170796b8709ca4f7fc297cf27cf1af27ad"
+    }
+  ],
+  "summary": "12/12 boundary cases behaved as expected"
+}

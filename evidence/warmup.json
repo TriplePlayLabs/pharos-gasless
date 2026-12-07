@@ -1,0 +1,186 @@
+{
+  "generatedAt": "2026-12-07T12:04:45.257Z",
+  "payer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+  "sender": "0x8398AAAF560864C487dC61f81AD14dd800582F83",
+  "activationTx": "0x107fedf04f5c2f03ce294796e8253691b7876b1fd4a96ccf204c5fab767aad0b",
+  "snapshots": {
+    "before": {
+      "exists": false,
+      "nonce": "0",
+      "balanceWei": "0",
+      "faucetAllowanceWei": "10000000000000000"
+    },
+    "activated": {
+      "exists": true,
+      "nonce": "0",
+      "balanceWei": "1000000000000000",
+      "faucetAllowanceWei": "10000000000000000"
+    },
+    "after": {
+      "exists": true,
+      "nonce": "3",
+      "balanceWei": "968784000000000",
+      "faucetAllowanceWei": "9704207000000000"
+    }
+  },
+  "steps": [
+    {
+      "name": "not activated",
+      "expectation": "the node refuses a sender that does not exist in state",
+      "preflight": {
+        "payer is a contract": "PASS: contract payer: willPay authorizes",
+        "vault at or above water level": "PASS: locked 999.9987593 PHRS, water level M×G×P = 1000×20000000×20 gwei = 400 PHRS",
+        "no pending vault withdrawal": "PASS: pending 0 PHRS",
+        "max fee within vault max gas price": "PASS: maxFeePerGas 1 gwei vs vault max 20 gwei",
+        "sender covers value": "PASS: sender balance 0 PHRS, value 0 PHRS",
+        "willPay accepts": "PASS: returned true",
+        "body succeeds": "PASS: body succeeds in simulation",
+        "gas limit within chain cap": "PASS: gasLimit 175793, payer exposure gasLimit×maxFee = 0.000175793 PHRS"
+      },
+      "admission": "rejected",
+      "rpcError": "errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS",
+      "faucetAllowanceAfterWei": "10000000000000000",
+      "observed": "rejected at admission: errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS"
+    },
+    {
+      "name": "activated, same signed transaction",
+      "expectation": "included; the FaucetSponsor vault pays, the sender pays nothing",
+      "hash": "0x2f3bd861d2fc9da8f9605808959f9c9c401e6c6392779944ce94bd4ae37b7f66",
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x2f3bd861d2fc9da8f9605808959f9c9c401e6c6392779944ce94bd4ae37b7f66",
+      "admission": "accepted",
+      "status": "success",
+      "attribution": {
+        "hash": "0x2f3bd861d2fc9da8f9605808959f9c9c401e6c6392779944ce94bd4ae37b7f66",
+        "explorer": "https://atlantic.pharosscan.xyz/tx/0x2f3bd861d2fc9da8f9605808959f9c9c401e6c6392779944ce94bd4ae37b7f66",
+        "type": "0x53",
+        "block": "34124044",
+        "status": "success",
+        "sender": "0x8398AAAF560864C487dC61f81AD14dd800582F83",
+        "designatedPayer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+        "gasLimit": "175793",
+        "gasUsed": "105468",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "105468000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "1000000000000000",
+        "senderBalanceAfter": "1000000000000000",
+        "senderDeltaWei": "0",
+        "senderFeeChargedWei": "0",
+        "vault": {
+          "lockedBefore": "999998759300000000000",
+          "lockedAfter": "999998653832000000000",
+          "deltaWei": "-105468000000000",
+          "sponsoredFeesInBlockWei": "105468000000000",
+          "sponsoredTxsInBlock": 1,
+          "otherVaultWritesInBlock": 0,
+          "settlementMatches": true
+        },
+        "paidBy": "payer vault",
+        "logs": 2,
+        "explanation": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 105468000000000 wei in block 34124044, matching the block's sponsored fees (1 tx) = yes."
+      },
+      "faucetAllowanceAfterWei": "9824207000000000",
+      "observed": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 105468000000000 wei in block 34124044, matching the block's sponsored fees (1 tx) = yes."
+    },
+    {
+      "name": "application revert",
+      "expectation": "the body reverts (ping(0)); the payer still pays for the gas used",
+      "preflight": {
+        "payer is a contract": "PASS: contract payer: willPay authorizes",
+        "vault at or above water level": "PASS: locked 999.998653832 PHRS, water level M×G×P = 1000×20000000×20 gwei = 400 PHRS",
+        "no pending vault withdrawal": "PASS: pending 0 PHRS",
+        "max fee within vault max gas price": "PASS: maxFeePerGas 1 gwei vs vault max 20 gwei",
+        "sender covers value": "PASS: sender balance 0.001 PHRS, value 0 PHRS",
+        "willPay accepts": "PASS: returned true",
+        "body succeeds": "FAIL: body reverts: reverted with data 0x7c946ed7",
+        "gas limit within chain cap": "PASS: gasLimit 120000, payer exposure gasLimit×maxFee = 0.00012 PHRS"
+      },
+      "hash": "0x44cbdb16e3b2f389c4e5c38ec4609683ae98f61104e450a65186a85584175187",
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x44cbdb16e3b2f389c4e5c38ec4609683ae98f61104e450a65186a85584175187",
+      "admission": "accepted",
+      "status": "reverted",
+      "attribution": {
+        "hash": "0x44cbdb16e3b2f389c4e5c38ec4609683ae98f61104e450a65186a85584175187",
+        "explorer": "https://atlantic.pharosscan.xyz/tx/0x44cbdb16e3b2f389c4e5c38ec4609683ae98f61104e450a65186a85584175187",
+        "type": "0x53",
+        "block": "34124059",
+        "status": "reverted",
+        "sender": "0x8398AAAF560864C487dC61f81AD14dd800582F83",
+        "designatedPayer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+        "gasLimit": "120000",
+        "gasUsed": "42497",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "42497000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "1000000000000000",
+        "senderBalanceAfter": "1000000000000000",
+        "senderDeltaWei": "0",
+        "senderFeeChargedWei": "0",
+        "vault": {
+          "lockedBefore": "999998653832000000000",
+          "lockedAfter": "999998611335000000000",
+          "deltaWei": "-42497000000000",
+          "sponsoredFeesInBlockWei": "42497000000000",
+          "sponsoredTxsInBlock": 1,
+          "otherVaultWritesInBlock": 0,
+          "settlementMatches": true
+        },
+        "paidBy": "payer vault",
+        "logs": 1,
+        "explanation": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 42497000000000 wei in block 34124059, matching the block's sponsored fees (1 tx) = yes."
+      },
+      "faucetAllowanceAfterWei": "9704207000000000",
+      "observed": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 42497000000000 wei in block 34124059, matching the block's sponsored fees (1 tx) = yes."
+    },
+    {
+      "name": "above allowance",
+      "expectation": "gasLimit × price exceeds the remaining faucet allowance, so willPay rejects",
+      "preflight": {
+        "payer is a contract": "PASS: contract payer: willPay authorizes",
+        "vault at or above water level": "PASS: locked 999.998611335 PHRS, water level M×G×P = 1000×20000000×20 gwei = 400 PHRS",
+        "no pending vault withdrawal": "PASS: pending 0 PHRS",
+        "max fee within vault max gas price": "PASS: maxFeePerGas 1 gwei vs vault max 20 gwei",
+        "sender covers value": "PASS: sender balance 0.001 PHRS, value 0 PHRS",
+        "willPay accepts": "FAIL: returned false",
+        "body succeeds": "PASS: body succeeds in simulation",
+        "gas limit within chain cap": "PASS: gasLimit 15000000, payer exposure gasLimit×maxFee = 0.015 PHRS"
+      },
+      "hash": "0x7e0c02b557cdfc4adcf79444e8dc0f8187f8556dd87fddfbe85a47a4e868f733",
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x7e0c02b557cdfc4adcf79444e8dc0f8187f8556dd87fddfbe85a47a4e868f733",
+      "admission": "accepted",
+      "status": "reverted",
+      "attribution": {
+        "hash": "0x7e0c02b557cdfc4adcf79444e8dc0f8187f8556dd87fddfbe85a47a4e868f733",
+        "explorer": "https://atlantic.pharosscan.xyz/tx/0x7e0c02b557cdfc4adcf79444e8dc0f8187f8556dd87fddfbe85a47a4e868f733",
+        "type": "0x53",
+        "block": "34124072",
+        "status": "reverted",
+        "sender": "0x8398AAAF560864C487dC61f81AD14dd800582F83",
+        "designatedPayer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+        "gasLimit": "15000000",
+        "gasUsed": "31216",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "31216000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "1000000000000000",
+        "senderBalanceAfter": "968784000000000",
+        "senderDeltaWei": "-31216000000000",
+        "senderFeeChargedWei": "31216000000000",
+        "vault": {
+          "lockedBefore": "999998611335000000000",
+          "lockedAfter": "999998611335000000000",
+          "deltaWei": "0",
+          "sponsoredFeesInBlockWei": "0",
+          "sponsoredTxsInBlock": 0,
+          "otherVaultWritesInBlock": 0,
+          "settlementMatches": true
+        },
+        "paidBy": "sender",
+        "logs": 0,
+        "explanation": "Not sponsored although the receipt names payer 0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356: the sender paid gasUsed × effectiveGasPrice = 31216000000000 wei from its own balance. This is what Atlantic does when willPay rejects an included 0x53 transaction."
+      },
+      "faucetAllowanceAfterWei": "9704207000000000",
+      "observed": "Not sponsored although the receipt names payer 0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356: the sender paid gasUsed × effectiveGasPrice = 31216000000000 wei from its own balance. This is what Atlantic does when willPay rejects an included 0x53 transaction."
+    }
+  ]
+}

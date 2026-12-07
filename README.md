@@ -1,0 +1,308 @@
+# QuotaGuardSponsor: per-account gas quotas for Pharos sponsored transactions
+
+**Track 1, Custom willPay Policy Contract** of the _Build Gasless on Pharos_ challenge. Built by **TriplePlay Labs**. MIT licence.
+
+QuotaGuardSponsor is a payer contract for Pharos native sponsored transactions (EIP-2718 type `0x53`). The node asks it `willPay(ctx)` before it charges the payer's SponsorRegistry vault. The contract answers yes only for requests the owner has allowed:
+
+- a call to an allowlisted contract and function;
+- within a gas cap and a fee cap;
+- with no attached value (unless the owner allows it);
+- from an account with its own reserved quota: a transaction count, a wei budget and a cooldown;
+- with an optional single-use EIP-712 voucher in `payerData`.
+
+Every refusal reverts with `Denied(reason)`, so the reason can be read back from the chain. Every acceptance emits `Sponsored`.
+
+The repository also has a TypeScript CLI (viem) that does the rest:
+
+- checks whether an account is activated;
+- runs a preflight that names each reason a request would fail;
+- builds, signs and sends `0x53` transactions;
+- reports who paid for any transaction, from balances and vault settlement;
+- runs the whole boundary verification against the live contract and writes the evidence to `evidence/`.
+
+## Why it is useful
+
+A dApp that pays its users' gas needs three guarantees:
+
+1. One user cannot spend another user's allowance.
+2. Nobody can turn the sponsor into a general gas card for arbitrary contracts.
+3. The operator knows the worst case before the vault is drained.
+
+QuotaGuardSponsor makes each guarantee a check on chain:
+
+- Quotas are per sender. The node always calls `willPay` with the sender as `msg.sender`, so the contract can bind identity to the caller.
+- Calls are allowlisted by target and selector.
+- Every budget is reserved up front: the sum of all budgets can never exceed `poolCapWei`. The operator funds the vault for the pool cap and knows no account can take more than its own reservation.
+
+The CLI's preflight and fee report answer the two questions developers hit first: "why was my sponsored transaction refused?" and "who actually paid?"
+
+## Live on Pharos Atlantic Testnet (chain 688689)
+
+| What                                          | Address                                                                                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| QuotaGuardSponsor                             | [`0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa`](https://atlantic.pharosscan.xyz/address/0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa)         |
+| GaslessCounter (allowlisted: `ping(uint256)`) | [`0x409cc749cD3797DCb7398D675F9DcD49a4422170`](https://atlantic.pharosscan.xyz/address/0x409cc749cD3797DCb7398D675F9DcD49a4422170)         |
+| GaslessCounter (not allowlisted)              | [`0x51e6A9f5Ac56a4011A4F2BFc47E08ABe24e724db`](https://atlantic.pharosscan.xyz/address/0x51e6A9f5Ac56a4011A4F2BFc47E08ABe24e724db)         |
+| Owner                                         | `0xFBF16d1466E7ace797177bac6Bd32993CC14CbCC`                                                                                               |
+| Voucher issuer                                | `0x571a72D73f421FF058138d9b745Fd021e414D10E`                                                                                               |
+| Account A / B / C                             | `0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01` / `0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4` / `0x6479ec3C263F906e007808D9fE04cc2181128190` |
+| SponsorRegistry (protocol)                    | `0x6971878D08a820dCd2ac83a879752788aDE4F6C5`                                                                                               |
+| FaucetSponsor (protocol, used for the warmup) | `0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356`                                                                                               |
+
+The live policy:
+
+- `maxGasPerCall` 250,000;
+- `maxFeePerGas` 2 gwei;
+- cooldown 60 s;
+- no value;
+- pool cap 0.02 PHRS;
+- A and B each have 20 transactions and 0.005 PHRS reserved; C has no quota.
+
+The vault holds 3.85 PHRS at a max gas price of 1 gwei. Every transaction hash is in [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md). The raw records are in [`evidence/`](evidence) and [`deployments/atlantic.json`](deployments/atlantic.json).
+
+## What we found on Atlantic
+
+Each finding below was observed on chain. The hashes are in SUBMISSION_PROOF.md.
+
+1. **Activation means existing in state, not having a nonce above 0.**
+   - A `0x53` from an account the chain has never seen is refused at admission with `errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS`. No hash is kept.
+   - After the account receives 0.001 PHRS, the _same signed bytes_ are accepted, at nonce 0, and the sender pays nothing.
+   - We found this twice: once by hand and once with `pnpm gasless warmup` on a fresh throwaway account.
+   - `eth_getProof` returns a Pharos-specific `isExist` field. `pnpm gasless status` uses it to show activation.
+2. **The water level blocks a small vault before `willPay` runs.**
+   - A vault is usable only when `lockedBalance ≥ M × G × P`:
+     - M = 1,000 transactions per block (`consensus.max_block_txs_size` in ChainConfig `0x3100…0000`);
+     - G = 20,000,000 gas;
+     - P = the vault's max gas price.
+   - The base fee is a fixed 1 gwei, so P must be at least 1 gwei and the minimum usable vault is **20 PHRS**.
+   - With 3.85 PHRS locked, our sponsor gets `errcode: 164, TX_SPONSOR_BELOW_WATER_LEVEL`.
+   - Lowering P to 0.1925 gwei makes W equal to 3.85 PHRS, but then no transaction can pay:
+     - a `maxFeePerGas` of 0.1925 gwei is refused with `effective gas price less than base fee`;
+     - 1 gwei is refused with `errcode: 165, TX_SPONSOR_GASPRICE_TOO_HIGH`.
+   - At P = 0.2 gwei with a 1 gwei fee, the node reports 164 rather than 165. Admission therefore checks base fee, then water level, then max gas price.
+3. **A `willPay` refusal is not always an admission refusal: an included, refused request is paid by the sender.**
+   - A FaucetSponsor request above the sender's allowance (gasLimit 15,000,000) was admitted and included with status 0.
+   - The sender paid gasUsed × 1 gwei (31,216 gas) from its own balance. The receipt still names the FaucetSponsor as `payer`, the vault did not move and the allowance did not change.
+   - So a refused sponsorship can cost the user money. The receipt's `payer` field alone does not tell you who paid; balance and vault deltas do (finding 7).
+4. **Gas used by a reverting body is still paid by the payer.** `GaslessCounter.ping(0)` reverts. Sent through the FaucetSponsor, the vault paid 42,497 gas and the sender paid nothing.
+5. **The FaucetSponsor charges its allowance for the full gas limit; the registry settles only the gas used.**
+   - Two examples:
+
+     | Transaction         | Allowance fell by (gasLimit × 1 gwei) | Vault paid (gasUsed × 1 gwei) |
+     | ------------------- | ------------------------------------- | ----------------------------- |
+     | Valid warmup        | 175,793 gas                           | 105,468 gas                   |
+     | Account B's control | 149,746 gas                           | 88,368 gas                    |
+
+   - The node does keep the state changes `willPay` makes.
+   - QuotaGuardSponsor reserves the same way: `gasLimit × maxFeePerGas`, the worst case.
+6. **`eth_call` hides fee-dependent decisions.**
+   - Atlantic runs `eth_call` with a base fee of 0 unless a legacy `gasPrice` is given. So a simulation of the FaucetSponsor's `willPay` said yes to the request in finding 3.
+   - The CLI now simulates with `gasPrice = maxFeePerGas`, and with a state override that gives the sender a balance. It then predicts the refusal correctly (`evidence/warmup.json`, step "above allowance").
+   - For the same reason, QuotaGuardSponsor's reservation does not read `block.basefee`.
+7. **Fee attribution can be checked exactly from public data.**
+   - Historical `eth_getBalance` and `eth_call` at block N−1 and N work on the public RPC.
+   - For every sponsored transaction we reconciled the vault's drop with gasUsed × effectiveGasPrice of the payer's sponsored transactions in that block. It matched to the wei every time.
+   - `debug_traceTransaction`, `eth_getRawTransactionByHash` and EIP-1898 block objects are not available.
+8. **The starter kit's `ISponsor` names field 4 of `PaymentContext` `contextFlags`; it is the gas limit.**
+   - The order is `(chainId, sender, nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas, calls, payerData)`.
+   - We confirmed this by replaying the FaucetSponsor's `willPay` on a fork: it charges field 4 × min(field 5, basefee + field 6).
+
+## How the policy works
+
+`willPay(ctx)` evaluates the request in this order. It reverts `Denied(reason)` at the first failed check. Otherwise it writes the account in one storage slot, marks the voucher used and emits `Sponsored`.
+
+| #   | Check                                                                                                                      | Reason on failure                                                   |
+| --- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 1   | Not paused                                                                                                                 | `Paused`                                                            |
+| 2   | `msg.sender == ctx.sender`                                                                                                 | `SenderMismatch`                                                    |
+| 3   | `ctx.chainId == block.chainid`                                                                                             | `WrongChain`                                                        |
+| 4   | Exactly one call                                                                                                           | `NotSingleCall`                                                     |
+| 5   | `value == 0` unless allowed                                                                                                | `ValueNotAllowed`                                                   |
+| 6   | Target has an allowlisted selector                                                                                         | `TargetNotAllowed`                                                  |
+| 7   | (target, selector) is allowlisted                                                                                          | `SelectorNotAllowed`                                                |
+| 8   | `gasLimit ≤ maxGasPerCall`                                                                                                 | `GasLimitTooHigh`                                                   |
+| 9   | `maxFeePerGas ≤ policy.maxFeePerGas`                                                                                       | `FeeTooHigh`                                                        |
+| 10  | When an issuer is set: a 105-byte voucher signed by the issuer for this sender, target and selector, not expired, not used | `VoucherMissing`, `VoucherInvalid`, `VoucherExpired`, `VoucherUsed` |
+| 11  | The account has a quota                                                                                                    | `NoQuota`                                                           |
+| 12  | Cooldown since the last sponsored request has passed                                                                       | `CooldownActive`                                                    |
+| 13  | `txUsed < txLimit`                                                                                                         | `TxLimitReached`                                                    |
+| 14  | `spentWei + gasLimit × maxFeePerGas ≤ budgetWei`                                                                           | `BudgetExceeded`                                                    |
+
+**Design points:**
+
+- **Identity.** Check 2 means a direct call can only ever consume the caller's own quota. The voucher binds to `ctx.sender` as well, so someone else's voucher is worthless (case A2).
+- **Bounded cost.**
+  - `willPay` has no loops and no external calls. It does one SLOAD/SSTORE of the packed account and one of the voucher bitmap word.
+  - Measured on chain as a direct call: 81,044 gas in total, including the 21,000 intrinsic gas and calldata.
+  - The Foundry test bounds the execution at below 90k gas cold and below 70k warm.
+- **Reservation instead of settlement.**
+  - A payer gets no callback after execution, so the contract charges the worst case `gasLimit × maxFeePerGas` when it accepts.
+  - The registry then settles the actual `gasUsed × effectiveGasPrice`, which is never more.
+  - Budgets are therefore an upper bound on what an account can cost the vault.
+- **Reserved quota per account.** `setAccount` keeps the sum of budgets at or below `poolCapWei` and never lowers a limit below what is already used. One account using up its quota cannot touch another's (case B4 and the invariant tests).
+- **Vouchers.**
+  - Format: EIP-712 `SponsorVoucher(address sender,address target,bytes4 selector,uint256 nonce,uint64 expiry)`, packed into `payerData` as `nonce(32) ‖ expiry(8) ‖ r ‖ s ‖ v`.
+  - Nonces live in a bitmap per sender, so the issuer can use any nonce in any order.
+  - Setting the issuer to zero turns vouchers off.
+- **Vault management.**
+  - The contract is itself the payer, so the owner manages its SponsorRegistry vault through it: `fundVault`, `setVaultMaxGasPrice`, `requestVaultWithdrawal` (always the full balance, as the registry requires) and `claimVaultWithdrawal` (after 256 blocks).
+  - `receive()` accepts only the registry.
+- **Built on audited code.** The contract uses OpenZeppelin v5.7.0 `Ownable2Step`, `Pausable`, `EIP712`, `ECDSA`, `ERC165` and `Address`. OpenZeppelin and forge-std are pinned as git submodules and in `foundry.lock`.
+- **ERC-165.** The contract answers `supportsInterface(0x1e0cf379)` (the `willPay` selector, which is the `ISponsor` interface id) and the ERC-165 id. The registry probes for these when the vault is locked.
+
+## Reproduce it with fresh accounts
+
+You need Foundry, Node 24 with pnpm, and one Atlantic key with about 0.05 PHRS. All traffic goes to the public RPC, throttled to 1 request per 650 ms. That keeps it under the RPC's limit of 500 requests per 5 minutes.
+
+```sh
+git clone --recurse-submodules https://github.com/TriplePlayLabs/pharos-gasless
+cd pharos-gasless
+pnpm install
+forge build
+
+cp .env.example .env           # then set FUNDER_PRIVATE_KEY (and FUNDER_ADDRESS) by hand
+pnpm gasless keys              # creates the other role keys in .env; prints only addresses
+
+pnpm gasless warmup            # FaucetSponsor: not activated -> activated -> app revert -> over allowance
+pnpm gasless deploy            # GaslessCounter x2 + QuotaGuardSponsor, quotas for A and B, none for C
+pnpm gasless verify            # 12 boundary cases + B's control tx; writes evidence/verify.json
+pnpm gasless status            # activation, balances, vault, water level, quotas
+pnpm gasless report <txHash>   # who paid: receipt, sender balance and vault at N-1 and N
+```
+
+`verify` exits non-zero if any case behaves differently from what is expected.
+
+**To run fully sponsored through your own QuotaGuardSponsor, lock at least the water level:**
+
+```sh
+pnpm gasless vault --fund 20                 # or anyone: SponsorRegistry.lockFor(<sponsor>) with value
+pnpm gasless preflight --as A --payer quota  # every check, with the reason it would fail
+pnpm gasless send --as A --payer quota       # signs and sends the 0x53, then prints the fee report
+pnpm gasless send --as C --payer quota --force   # see what a refused request costs C
+```
+
+**Other commands:**
+
+- `pnpm gasless fund --to ACCOUNT_A --amount 0.01` tops up a role.
+- `pnpm gasless vault --withdraw`, then 256 blocks later `pnpm gasless vault --claim`, returns the vault to the owner.
+- `send` also takes `--payer faucet|targeted|0x…`, `--target counter|other|0x…`, `--call ping:1|pong:1|0x…`, `--value`, `--gas`, `--max-fee-gwei` and `--voucher own|A|B|C|none`.
+
+**Checks:**
+
+```sh
+pnpm check            # prettier, eslint, tsc, node --test, forge fmt --check, forge build, forge test
+pnpm check:secrets    # no .env tracked; no key from .env in the tree or the git history
+```
+
+## How the boundary verification works
+
+**Two kinds of evidence.** QuotaGuardSponsor's vault is below the water level (see the next section), so the node refuses to admit `0x53` transactions that name it. `verify` records that refusal. It then proves the policy with two kinds of evidence that do not depend on the vault:
+
+1. **Direct `willPay` transactions.**
+   - Each boundary case is sent as an ordinary transaction by the account it concerns, with the exact `PaymentContext` the node would build.
+   - `msg.sender` is that account, exactly as when the node calls `willPay` during a `0x53`.
+   - An acceptance is a successful receipt with a `Sponsored` event and a quota change. A refusal is a reverted receipt.
+   - The reason is read back by replaying the same call at block N−1, which reverts `Denied(reason)`.
+   - The quotas are snapshotted before, between and after the cases.
+2. **Real sponsored transactions through the FaucetSponsor.** These show the fee-attribution side: who pays for a valid request, a reverting body and a refused request. They include account B's control transaction.
+
+As soon as the vault reaches the water level, the first step of `verify` (a real `0x53` from A through QuotaGuardSponsor) is admitted, and the fee report shows the vault paying. No code change is needed.
+
+**Boundary A, identity and call isolation:**
+
+| Case | What happens          | Expected             |
+| ---- | --------------------- | -------------------- |
+| A1   | C submits A's context | `SenderMismatch`     |
+| A2   | C uses A's voucher    | `VoucherInvalid`     |
+| A3   | C has no quota        | `NoQuota`            |
+| A4   | Target not allowed    | `TargetNotAllowed`   |
+| A5   | Selector not allowed  | `SelectorNotAllowed` |
+| A6   | 1 wei value           | `ValueNotAllowed`    |
+| A7   | Gas cap + 1           | `GasLimitTooHigh`    |
+| A8   | Fee cap + 1           | `FeeTooHigh`         |
+
+A's and B's quotas are unchanged after all eight.
+
+**Boundary B, fee attribution and quota accounting:**
+
+| Case | What happens             | Expected                                                                       |
+| ---- | ------------------------ | ------------------------------------------------------------------------------ |
+| B1   | A makes a valid request  | accepted, A's txUsed 0 → 1 and spentWei 0 → 0.0002 PHRS (200,000 gas × 1 gwei) |
+| B2   | A replays B1's voucher   | `VoucherUsed`                                                                  |
+| B3   | A asks again within 60 s | `CooldownActive`                                                               |
+| B4   | B makes a valid request  | accepted, B's quota moves only by its own request                              |
+
+## What could not be established, and what it would take
+
+- **A `0x53` sponsored by QuotaGuardSponsor itself.**
+  - The vault needs **20 PHRS** locked at P = 1 gwei. The funder had 4 PHRS, so 3.85 PHRS is locked: **16.15 PHRS short**.
+  - Anyone can close the gap with `SponsorRegistry.lockFor(0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa)` and 16.15 PHRS, or the owner with `pnpm gasless vault --fund 16.15`.
+  - After that, `pnpm gasless verify` and `pnpm gasless send --as A --payer quota` produce the fully sponsored evidence, including the vault-side fee report.
+  - Until then, the policy is proven by direct `willPay` transactions, and settlement by FaucetSponsor transactions.
+- **Whether the node, for an included refused request, calls `willPay` again at execution or reuses its admission result.** Receipts carry no logs for the authorization phase, and `debug_traceTransaction` is not available. We saw the outcome (the sender paid) but not the mechanism.
+- **The exact admission rule that decides whether a refused request is dropped or included.**
+  - The protocol proposal says "invalid, no receipt". Atlantic included our over-allowance request and charged the sender.
+  - We have not tested a `willPay` that _reverts_, rather than returning false, inside a real `0x53`. That also needs a vault at the water level.
+
+## Decisions
+
+Each decision was made without asking, and the reason is recorded here.
+
+- **Track 1 with a contract payer**, not an EOA payer. It is the only payer type that can enforce a policy on chain.
+- **Revert with `Denied(reason)` instead of returning false.**
+  - The reason is readable by anyone replaying the call. Both forms mean "no" to the node.
+  - Acceptances emit `Sponsored`. We did not add a separate rejection event: a reverted call cannot emit one, and a returned false would let the state change and the event persist for refused requests.
+- **Reservation = `gasLimit × maxFeePerGas`, not basefee-dependent.**
+  - It is a safe upper bound, and it gives the same answer in `eth_call` and on chain (finding 6).
+  - The cost is that a budget is used up faster than actual spending. With the base fee fixed at 1 gwei and the default `maxFeePerGas` of 1 gwei, the difference is only gasLimit versus gasUsed.
+- **Single call per request.** A `0x53` has one `to`, so `calls.length == 1` keeps the allowlist exact.
+- **Packed storage.**
+  - The account is `uint32 txLimit, uint32 txUsed, uint40 lastSponsoredAt, uint72 budgetWei, uint72 spentWei` in one slot.
+  - A budget of up to about 4,722 PHRS fits, which is enough for a per-user gas quota. It keeps `willPay` at one storage write.
+- **Vouchers are optional, but on in the deployment.** With an issuer set, every request needs a fresh voucher. That gives the dApp server per-action control on top of the quota. Set the issuer to zero to rely on quotas alone.
+- **The vault is funded with 3.85 PHRS, kept at P = 1 gwei, and left locked.**
+  - This is the most the funder allowed while keeping gas for the runs.
+  - A lower P would satisfy the water level, but then no transaction can pay the base fee (finding 2).
+  - Leaving the PHRS locked means anyone can top the vault up to 20 PHRS to finish the sponsored path. The owner can withdraw it at any time.
+- **Cooldown of 60 s on chain.** It is long enough that B3 always lands inside it at the RPC's pace, and short enough to rerun `verify`.
+- **The CLI is plain Node 24 TypeScript** (type stripping, `node --test`) with viem only. There is no build step and nothing to bundle.
+- **No code copied from the starter kit or other entries.** We used them only to check facts, and found finding 8 that way.
+- **Foundry lint notes.** We kept:
+  - `block.timestamp` comparisons, for the cooldown and voucher expiry, at second granularity;
+  - two narrowing casts, bounded by the checks just before them;
+  - events after calls to the trusted SponsorRegistry in owner-only vault functions.
+
+## Tests
+
+- **Foundry: 57 tests.**
+  - 47 unit tests: every reason, owner-only functions, two-step ownership, vault flows against a mock registry that runs the three ERC-165 probes, the gas bound, and an application revert that still consumes quota.
+  - 6 fuzz tests: caps, allowlist, voucher binding, no consumption on another's behalf, bitmap exactness, pool cap.
+  - 3 invariants:
+    - usage ≤ allocation;
+    - quota moves only through the account's own accepted request;
+    - total reserved ≤ pool cap.
+  - 1 deterministic mixed sequence.
+  - 1 digest cross-check against the TypeScript signer.
+- **Node: 19 tests.**
+  - The `0x53` encoder against the proposal's test vector (sender digest, payer digest, hash, byte-exact re-encode), plus round-trips and malformed payloads.
+  - The ABI checked against the Foundry build, and `REASONS` against the Solidity enum.
+  - Voucher packing and the digest.
+
+## Layout
+
+```
+src/QuotaGuardSponsor.sol        the policy contract
+src/interfaces/                  ISponsor (PaymentContext), ISponsorRegistry
+src/demo/GaslessCounter.sol      demo target: ping (allowlisted), pong (not)
+test/                            unit, fuzz, invariant, digest cross-check, mock registry
+cli/index.ts                     pnpm gasless <command>
+cli/commands/                    keys, status, fund, deploy, vault, preflight/send/report, warmup, verify
+cli/lib/tx53.ts                  0x53 encode/sign/decode (+ tests)
+cli/lib/send.ts                  preflight, willPay simulation, broadcast, vault state
+cli/lib/attribution.ts           fee attribution from balances and vault settlement
+cli/check-secrets.ts             pre-push secret check
+evidence/                        warmup.json, verify.json from the live runs
+deployments/atlantic.json        addresses, configuration and transaction hashes
+```
+
+© 2026 TriplePlay Labs. MIT licence. Not affiliated with Pharos.

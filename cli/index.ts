@@ -1,0 +1,69 @@
+// pnpm gasless <command> — QuotaGuardSponsor CLI for Pharos Atlantic (chain 688689). TriplePlay Labs.
+import { fundCommand, keysCommand, statusCommand } from './commands/accounts.ts';
+import { deployCommand } from './commands/deploy.ts';
+import { preflightCommand, reportCommand, sendCommand } from './commands/tx.ts';
+import { vaultCommand } from './commands/vault.ts';
+import { verifyCommand } from './commands/verify.ts';
+import { warmupCommand } from './commands/warmup.ts';
+import { requestsSent } from './lib/rpc.ts';
+import { flag, parseArgs } from './lib/store.ts';
+
+const HELP = `pnpm gasless <command>
+
+  keys                       create missing role keys in .env (never printed)
+  status                     activation, nonce and balance per role; vault and quotas
+  fund --to A,B,C --amount X top up roles from FUNDER to at least X PHRS
+  deploy [--force]           deploy GaslessCounter x2 + QuotaGuardSponsor and configure quotas
+  vault [--fund X] [--max-gas-price-gwei N] [--withdraw] [--claim]
+                             manage the sponsor's SponsorRegistry vault; shows the water level
+  preflight --as A --payer quota|faucet|targeted|0x… [--target counter|other|0x…]
+            [--call ping:1|pong:1|0x…] [--value WEI] [--gas N] [--max-fee-gwei N] [--voucher own|A|B|C|none]
+                             every check before signing a 0x53 transaction
+  send <same flags> [--force] preflight, sign, broadcast, then attribute the fee
+  report <txHash> …          who paid: receipt, sender balance and vault settlement
+  warmup                     FaucetSponsor warmup: activation, valid, rejected, app revert
+  verify                     boundary verification on QuotaGuardSponsor (writes evidence/)
+`;
+
+async function main(): Promise<void> {
+  const [command, ...rest] = process.argv.slice(2);
+  const args = parseArgs(rest);
+  switch (command) {
+    case 'keys':
+      return keysCommand();
+    case 'status':
+      return statusCommand();
+    case 'fund':
+      return fundCommand((flag(args, 'to') ?? '').split(',').filter(Boolean), flag(args, 'amount') ?? '0.003');
+    case 'deploy':
+      return deployCommand(args.flags.force === true);
+    case 'vault':
+      return vaultCommand({
+        fund: flag(args, 'fund'),
+        maxGasPriceGwei: flag(args, 'max-gas-price-gwei'),
+        withdraw: args.flags.withdraw === true,
+        claim: args.flags.claim === true,
+      });
+    case 'preflight':
+      return preflightCommand(args);
+    case 'send':
+      return sendCommand(args);
+    case 'report':
+      return reportCommand(args.positional);
+    case 'warmup':
+      return warmupCommand();
+    case 'verify':
+      return verifyCommand();
+    default:
+      console.log(HELP);
+  }
+}
+
+main()
+  .then(() => {
+    if (process.env.GASLESS_DEBUG) console.error(`RPC requests: ${requestsSent()}`);
+  })
+  .catch((err: unknown) => {
+    console.error(`error: ${err instanceof Error ? err.message : String(err)}`);
+    process.exitCode = 1;
+  });

@@ -1,0 +1,45 @@
+{
+  "chainId": 688689,
+  "sponsor": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
+  "counter": "0x409cc749cD3797DCb7398D675F9DcD49a4422170",
+  "otherApp": "0x51e6A9f5Ac56a4011A4F2BFc47E08ABe24e724db",
+  "owner": "0xFBF16d1466E7ace797177bac6Bd32993CC14CbCC",
+  "issuer": "0x571a72D73f421FF058138d9b745Fd021e414D10E",
+  "txs": {
+    "deployCounter": "0x3128b15ca085aba6db8099185ae6606535bdd0d5554453340906327c86006d6b",
+    "deployOtherApp": "0x7b47b2f128a3bea29303c8d616d920d35b7467c301285f7644e00fc3edf21681",
+    "deploySponsor": "0x2794c4a9da0de9f93c35a3a22bf5ef24e37d8aa729b1f878632de5160f8832ae",
+    "allowPing": "0x4c6ea48f64088c5203d6283a81f66818228773ff0dd8e95cb3a331de012ab8f8",
+    "quotaA": "0x7ae6d89b2c09d28edd879d419a2256cf816635bccc289bc371014afd6596a8ef",
+    "quotaB": "0x296b2c5d71cee3b42ccb0635544878ed7f92a6d90a56b3aecb86dbf9dc260781",
+    "vaultMaxGasPrice": "0xe01e21fed867e3fd5e1e7cfc2ab8cf88ef6323c5a3b388e34a20ef3eec752329",
+    "setPolicyCooldown60": "0xe4207de63288ee8442e94ccc2514e315640d1b8a71cedb56164a4727db46bf9f",
+    "fundVault3_85": "0x8b4fa328e2de64fada5f67c04e3d0a56387a9c50d96d00839129167c705420e9",
+    "vaultMaxGasPriceFinal": "0x526de8ea20bedc27dc74d2d74098225e80d10bf892d14c7b2c0719bdcbb623b1"
+  },
+  "deployedAtBlock": "34123727",
+  "policy": {
+    "maxGasPerCall": "250000",
+    "cooldownSeconds": "60",
+    "maxFeePerGas": "2000000000",
+    "allowValue": false
+  },
+  "poolCapWei": "20000000000000000",
+  "accounts": {
+    "ACCOUNT_A": {
+      "address": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+      "txLimit": 20,
+      "budgetWei": "5000000000000000"
+    },
+    "ACCOUNT_B": {
+      "address": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
+      "txLimit": 20,
+      "budgetWei": "5000000000000000"
+    },
+    "ACCOUNT_C": {
+      "address": "0x6479ec3C263F906e007808D9fE04cc2181128190",
+      "txLimit": 0,
+      "budgetWei": "0"
+    }
+  }
+}

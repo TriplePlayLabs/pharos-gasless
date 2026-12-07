@@ -1,0 +1,33 @@
+{
+  "name": "pharos-gasless",
+  "version": "0.1.0",
+  "description": "QuotaGuardSponsor: a willPay policy contract and CLI for Pharos native sponsored (0x53) transactions",
+  "author": "TriplePlay Labs",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "gasless": "node cli/index.ts",
+    "test": "node --test \"cli/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check:secrets": "node cli/check-secrets.ts",
+    "lint": "eslint cli",
+    "format": "prettier --write cli \"*.md\"",
+    "format:check": "prettier --check cli",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && forge fmt --check && forge build && forge test"
+  },
+  "dependencies": {
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
