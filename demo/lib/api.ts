@@ -105,6 +105,8 @@ export function createApi(cfg: DemoConfig, chain: ChainDeps, limits: Limits, opt
   const sentAt = new Map<string, number>();
   const reports = new Map<string, { at: number; answer: Promise<ApiResponse> }>();
   const serial = createSerialLock(MAX_QUEUED_WRITES);
+  const inFlight = new Set<string>();
+  const holdersInFlight = new Set<string>();
   const modes = new Map<string, Mode>([['plain', 'plain']]);
   if (opts.session) modes.set('session', 'session');
   let cached: { at: number; reason: string | null } | undefined;
@@ -153,15 +155,42 @@ export function createApi(cfg: DemoConfig, chain: ChainDeps, limits: Limits, opt
     return mode;
   }
 
-  async function requireProof(body: unknown, holder: Address, sender: Address): Promise<void> {
+  /** The holder signs the request; in session mode the session key signs the same message too. */
+  async function requireProof(body: unknown, mode: Mode, holder: Address, sender: Address): Promise<void> {
     const issuedAt = bodyField(body, 'issuedAt');
+    const domain = bodyField(body, 'domain');
     if (typeof issuedAt !== 'number' || !Number.isSafeInteger(issuedAt)) {
       throw new ClientError(400, '`issuedAt` must be the signing time in Unix seconds.');
     }
-    const signature = hexField(body, 'proof', 300);
-    const request = { holder, sender, chainId: cfg.chainId, issuedAt };
-    if (!(await verifyActivation(request, signature, Math.floor(chain.now() / 1000)))) {
-      throw new ClientError(401, 'The activation request is not signed by this wallet, or it is too old.');
+    if (typeof domain !== 'string' || domain.length > 253) throw new ClientError(400, '`domain` must be a host name.');
+    const request = { domain, holder, sender, chainId: cfg.chainId, issuedAt };
+    const nowSeconds = Math.floor(chain.now() / 1000);
+    const signers: [Address, Hex][] = [[holder, hexField(body, 'proof', 300)]];
+    if (mode === 'session') signers.push([sender, hexField(body, 'senderProof', 300)]);
+    for (const [signer, signature] of signers) {
+      if (!(await verifyActivation(request, signer, signature, nowSeconds, cfg.proofDomains))) {
+        throw new ClientError(
+          401,
+          'The activation request is not signed by these keys for this site, or it is too old.',
+        );
+      }
+    }
+  }
+
+  /**
+   * Runs `task` for one sender at a time. The marker is set synchronously, before the first await, so
+   * parallel requests for the same key cannot both pass the stage checks and reserve twice.
+   */
+  async function exclusive<T>(sender: Address, holder: Address, task: () => Promise<T>): Promise<T> {
+    const key = keyOf(sender);
+    if (inFlight.has(key)) throw new ClientError(409, 'A request for this wallet is already running. Wait for it.');
+    inFlight.add(key);
+    holdersInFlight.add(keyOf(holder));
+    try {
+      return await task();
+    } finally {
+      inFlight.delete(key);
+      holdersInFlight.delete(keyOf(holder));
     }
   }
 
@@ -189,8 +218,14 @@ export function createApi(cfg: DemoConfig, chain: ChainDeps, limits: Limits, opt
     if (cfg.protectedAddresses.has(keyOf(holder)) || cfg.protectedAddresses.has(keyOf(sender))) {
       throw new ClientError(403, PROTECTED_MESSAGE);
     }
-    if (stages.has(keyOf(sender))) throw new ClientError(409, 'This key was already activated. Start over.');
-    await requireProof(body, holder, sender);
+    return exclusive(sender, holder, async () => {
+      if (stages.has(keyOf(sender))) throw new ClientError(409, 'This key was already activated. Start over.');
+      await requireProof(body, mode, holder, sender);
+      return activateChecked(mode, holder, sender, client);
+    });
+  }
+
+  async function activateChecked(mode: Mode, holder: Address, sender: Address, client: string): Promise<ApiResponse> {
     const verdict = limits.takeActivation(holder, client);
     if (!verdict.ok) throw new ClientError(429, verdict.reason);
     try {
@@ -266,17 +301,24 @@ export function createApi(cfg: DemoConfig, chain: ChainDeps, limits: Limits, opt
 
   async function voucher(body: unknown): Promise<ApiResponse> {
     const sender = addressField(body, 'address');
+    const holder = stages.get(keyOf(sender))?.holder ?? sender;
+    return exclusive(sender, holder, () => voucherFor(sender, body));
+  }
+
+  async function voucherFor(sender: Address, body: unknown): Promise<ApiResponse> {
     const stage = stageOf(sender);
     if (stage.step === 'vouchered') {
       throw new ClientError(409, 'This wallet already holds an unused voucher. Send it, or wait until it expires.');
     }
     const call = await prepare(stage, body);
-    await requireAvailable(true);
+    // The cached availability gates the limiter; the fresh vault read happens only once a voucher is taken.
+    await requireAvailable(false);
     const nowMs = chain.now();
     const reservedWei = cfg.gasLimit * cfg.maxFeePerGas;
     const verdict = limits.takeVoucher(sender, reservedWei);
     if (!verdict.ok) throw new ClientError(429, verdict.reason);
     try {
+      await requireAvailable(true);
       const { fields, nonce, expiry } = await buildFields(sender, call, nowMs);
       const willPay = await chain.simulate(fields, sender);
       if (!willPay.accepted) throw new ClientError(409, `The sponsor would refuse this request: ${willPay.detail}.`);
@@ -308,6 +350,11 @@ export function createApi(cfg: DemoConfig, chain: ChainDeps, limits: Limits, opt
     } catch {
       throw new ClientError(400, 'That is not a valid signed 0x53 transaction.');
     }
+    const decoded = tx;
+    return exclusive(tx.sender, stages.get(keyOf(tx.sender))?.holder ?? tx.sender, () => sendDecoded(decoded, raw));
+  }
+
+  async function sendDecoded(tx: Awaited<ReturnType<typeof decodeSponsoredTx>>, raw: Hex): Promise<ApiResponse> {
     const stage = stages.get(keyOf(tx.sender));
     if (!stage || stage.step !== 'vouchered' || !stage.call || !stage.payerData) {
       throw new ClientError(409, 'Ask for a voucher for this wallet first.');
@@ -399,9 +446,14 @@ export function createApi(cfg: DemoConfig, chain: ChainDeps, limits: Limits, opt
     }
   }
 
-  /** Quotas this demo gave before a restart and that were never used: expire them now. */
+  /**
+   * Quotas the manager gave that this process no longer tracks (lost in a restart) and that were never
+   * used: expire them. Holders with a live stage or a request in flight are left to the sweep.
+   */
   async function recover(holders: readonly Address[]): Promise<void> {
+    const tracked = new Set([...stages.values()].map((s) => keyOf(s.holder)));
     for (const holder of holders) {
+      if (tracked.has(keyOf(holder)) || holdersInFlight.has(keyOf(holder))) continue;
       const q = await chain.quotaOf(holder);
       if (q.txUsed === 0 && q.budgetWei > 0n)
         await expire(keyOf(holder), { mode: 'plain', holder, sender: holder, createdAt: 0, step: 'activated' });

@@ -25,7 +25,11 @@ interface Config {
   readonly available: boolean;
   readonly unavailableReason: string | null;
   readonly modes: readonly string[];
+  readonly quota: { readonly txLimit: number; readonly budgetWei: string };
 }
+
+const PING_SELECTOR = '0x773acdef'; // ping(uint256)
+const MAX_GRANT_SECONDS = 15 * 60;
 
 interface Flow {
   readonly cfg: Config;
@@ -66,18 +70,40 @@ function fieldsFrom(json: Record<string, unknown>, flow: Flow): SponsoredTxField
   };
 }
 
-/** The grant must name this main wallet, this session key, the demo counter and one transaction. */
+const bigOr = (v: unknown, fallback: bigint): bigint => {
+  try {
+    return typeof v === 'string' && /^\d+$/.test(v) ? BigInt(v) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+/**
+ * The grant must name this main wallet, this session key, the demo counter's ping only, one transaction,
+ * a short expiry and a fee cap within the demo quota. Anything else is refused before the wallet opens.
+ */
 function checkGrant(td: TypedData, flow: Flow): void {
   const m = td.message;
   const same = (a: unknown, b: Address | undefined): boolean =>
     typeof a === 'string' && isAddress(a) && b !== undefined && getAddress(a) === b;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const validUntil = bigOr(m.validUntil, 0n);
+  const maxFeeWei = bigOr(m.maxFeeWei, -1n);
+  const selectors = m.selectors;
   const ok =
     same(m.account, flow.holder.address) &&
     same(m.sessionKey, flow.sender.address) &&
     same(m.target, flow.cfg.sessionCounter) &&
     same(td.domain.verifyingContract, flow.cfg.forwarder) &&
     Number(td.domain.chainId) === flow.cfg.chainId &&
-    Number(m.maxTxs) === 1;
+    Number(m.maxTxs) === 1 &&
+    Array.isArray(selectors) &&
+    selectors.length === 1 &&
+    String(selectors[0]).toLowerCase() === PING_SELECTOR &&
+    validUntil > now &&
+    validUntil <= now + BigInt(MAX_GRANT_SECONDS) &&
+    maxFeeWei >= 0n &&
+    maxFeeWei <= BigInt(flow.cfg.quota.budgetWei);
   if (!ok) throw new Error('The server offered a grant that is not the demo grant; nothing was signed.');
 }
 
@@ -86,11 +112,29 @@ async function activate(flow: Flow): Promise<void> {
   setStep('quota', 'working');
   announce('Proving you hold the wallet, then activating it and reserving its quota…');
   const issuedAt = Math.floor(Date.now() / 1000);
-  const request = { holder: flow.holder.address, sender: flow.sender.address, chainId: flow.cfg.chainId, issuedAt };
-  const proof = await flow.holder.signMessage(activationMessage(request));
+  const domain = location.host;
+  const request = {
+    domain,
+    holder: flow.holder.address,
+    sender: flow.sender.address,
+    chainId: flow.cfg.chainId,
+    issuedAt,
+  };
+  const message = activationMessage(request);
+  const proof = await flow.holder.signMessage(message);
+  // In session mode the session key proves itself too, over the same message naming the main wallet.
+  const senderProof = flow.mode === 'session' ? await flow.sender.signMessage(message) : undefined;
   const act = await api<{ activationTx: Hex | null; quotaTx: Hex; quota: { txLimit: number; budgetWei: string } }>(
     '/api/activate',
-    { mode: flow.mode, address: flow.sender.address, account: flow.holder.address, issuedAt, proof },
+    {
+      mode: flow.mode,
+      address: flow.sender.address,
+      account: flow.holder.address,
+      domain,
+      issuedAt,
+      proof,
+      ...(senderProof ? { senderProof } : {}),
+    },
   );
   setStep(
     'activate',

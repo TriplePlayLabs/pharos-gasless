@@ -224,7 +224,7 @@ A review of the contract and the demo on 9 December 2026 found that the demo's o
 - **A quota manager role.** `activate(address)` gives a fixed quota to an account that never had one, from the manager's own sub-cap; `expireAccount` returns an unused one. The manager cannot change any other account, the policy or the vault, so a public server can hold it instead of the owner key.
 - **Vouchers bind the exact action:** the calldata hash, the gas limit and the max fee, not only the selector.
 - **The pool cap stays backed.** `setPoolCap` and `setVaultMaxGasPrice` refuse a cap above the vault's locked balance minus the water level, plus what was already reserved, read from the SponsorRegistry.
-- **`renounceOwnership` reverts.** Ownership moves only with the two-step transfer.
+- **`renounceOwnership` reverts.** Ownership moves only with the two-step transfer. The deployed `SessionForwarder` does not have this override yet; adding it means redeploying the whole v2 set, which is planned together with funding the v2 vault (see [docs/deploy.md](docs/deploy.md)).
 - **Session keys** (next section).
 
 Every exploit the pentest wrote against v1 (`test/pentest/`) has a `test_defence_*` counterpart against v2 (`test/v2/`).

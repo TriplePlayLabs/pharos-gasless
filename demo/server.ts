@@ -19,6 +19,7 @@ import { clientAddress, parseSettings, type DemoSettings } from './lib/settings.
 
 const MAX_BODY_BYTES = 16 * 1024;
 const SWEEP_INTERVAL_MS = 60_000;
+const RECOVERY_INTERVAL_MS = 10 * 60_000;
 const MAX_TRACKED_CLIENTS = 10_000;
 /** The v1 demo quota; v2 takes it from the quota manager's on-chain configuration (deployment record). */
 const V1_QUOTA = { txLimit: 1, budgetWei: 250_000_000_000_000n };
@@ -95,6 +96,7 @@ async function main(): Promise<void> {
     maxFeePerGas: parseGwei('1'),
     voucherTtlSeconds: 600,
     activationTtlSeconds: settings.activationTtlSeconds,
+    proofDomains: settings.allowedHosts,
     protectedAddresses: protectedAddresses(d),
     publicInfo: setup.session ? { ...setup.session } : {},
   };
@@ -108,9 +110,15 @@ async function main(): Promise<void> {
     },
     () => Date.now(),
   );
-  void recentActivations(setup.chain)
-    .then((holders) => api.recover(holders))
-    .catch((err: unknown) => console.error(`demo recovery: ${errorText(err)}`));
+  // Expire quotas the manager gave that this process does not track: at boot (lost in a restart) and
+  // then every few minutes, as a backstop for anything that slipped past the in-memory bookkeeping.
+  const recoverLost = (): void => {
+    recentActivations(setup.chain)
+      .then((holders) => api.recover(holders))
+      .catch((err: unknown) => console.error(`demo recovery: ${errorText(err)}`));
+  };
+  recoverLost();
+  setInterval(recoverLost, RECOVERY_INTERVAL_MS).unref();
   setInterval(() => {
     api.sweep().catch((err: unknown) => console.error(`demo sweep: ${errorText(err)}`));
   }, SWEEP_INTERVAL_MS).unref();

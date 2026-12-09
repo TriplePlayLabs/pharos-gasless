@@ -74,6 +74,8 @@ export interface DemoConfig {
   readonly maxFeePerGas: bigint;
   readonly voucherTtlSeconds: number;
   readonly activationTtlSeconds: number;
+  /** Hosts the activation proof may name (the hosts the server answers). */
+  readonly proofDomains: ReadonlySet<string>;
   /** Addresses the demo never activates: the deployment's contracts and accounts, and every role key. */
   readonly protectedAddresses: ReadonlySet<string>;
   /** Shown to the page by /api/config: the counters and, in session mode, the forwarder. */

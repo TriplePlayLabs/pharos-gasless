@@ -49,6 +49,7 @@ const CFG: DemoConfig = {
   maxFeePerGas: parseGwei('1'),
   voucherTtlSeconds: 600,
   activationTtlSeconds: 900,
+  proofDomains: new Set(['pharos-gasless.tripleplaylabs.com', 'localhost:8788']),
   protectedAddresses: new Set([PROTECTED.toLowerCase()]),
   publicInfo: { forwarder: FORWARDER, sessionCounter: SESSION_COUNTER },
 };
@@ -140,18 +141,20 @@ function api(over: Partial<ChainDeps> = {}, cfg: DemoConfig = CFG, session = tru
   return { post, get, calls, clock, limits, sweep: instance.sweep, recover: instance.recover };
 }
 
-/** The body the page sends to /api/activate, with the holder's proof. */
+/** The body the page sends to /api/activate, with the holder's proof (and the session key's, in session mode). */
 async function activation(
   holderKey: Hex = BURNER_KEY,
   sender: Address = BURNER,
   mode = 'plain',
   issuedAt = NOW / 1000,
+  senderKey: Hex = BURNER_KEY,
+  domain = 'pharos-gasless.tripleplaylabs.com',
 ) {
   const holder = privateKeyToAddress(holderKey);
-  const proof = await privateKeyToAccount(holderKey).signMessage({
-    message: activationMessage({ holder, sender, chainId: 688_689, issuedAt }),
-  });
-  return { mode, address: sender, account: holder, issuedAt, proof };
+  const message = activationMessage({ domain, holder, sender, chainId: 688_689, issuedAt });
+  const proof = await privateKeyToAccount(holderKey).signMessage({ message });
+  const senderProof = await privateKeyToAccount(senderKey).signMessage({ message });
+  return { mode, address: sender, account: holder, domain, issuedAt, proof, senderProof };
 }
 
 const data = (r: ApiResponse): Record<string, unknown> => {
@@ -540,4 +543,85 @@ test('session mode: the main wallet and the session key must differ, and plain s
   assert.equal((await post('/api/grant', { address: BURNER })).status, 409);
   const noSession = api({}, CFG, false);
   assert.equal((await noSession.post('/api/activate', await activation(MAIN_KEY, BURNER, 'session'))).status, 400);
+});
+
+// ------------------------------------------------------------------ re-review fixes (B1, M7, L13, L14)
+
+test('B1: parallel voucher requests for one wallet reserve the daily budget once', async () => {
+  const { post, limits } = api();
+  await post('/api/activate', await activation());
+  const before = limits.budgetLeftWei();
+  const results = await Promise.all([1, 2, 3].map(() => post('/api/voucher', { address: BURNER })));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409]);
+  assert.equal(limits.budgetLeftWei(), before - CFG.gasLimit * CFG.maxFeePerGas);
+});
+
+test('B1: two main wallets racing for one session key: only one gets a quota', async () => {
+  const { post, calls } = api();
+  const otherMain = keccak256(toHex('another main wallet'));
+  const results = await Promise.all([
+    post('/api/activate', await activation(MAIN_KEY, BURNER, 'session')),
+    post('/api/activate', await activation(otherMain, BURNER, 'session'), '198.51.100.9'),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(calls.quotas.length, 1);
+});
+
+test('B1: periodic recovery leaves tracked wallets to the sweep and expires only untracked ones', async () => {
+  const lost = privateKeyToAddress(keccak256(toHex('lost in a restart')));
+  const granted = new Set<Address>([lost]);
+  const { post, recover, calls } = api({
+    quotaOf: async (a) => (granted.has(a) ? { ...FRESH, txLimit: 1, budgetWei: 1n } : FRESH),
+    grantQuota: async (a) => {
+      granted.add(a);
+      return HASH;
+    },
+  });
+  data(await post('/api/activate', await activation()));
+  await recover([BURNER, lost]);
+  assert.deepEqual(calls.expired, [lost]);
+  data(await post('/api/voucher', { address: BURNER })); // the tracked wallet carries on
+});
+
+test('M7: a refused voucher (limit reached) costs no fresh vault read', async () => {
+  let vaultReads = 0;
+  const { post } = api({
+    vault: async () => {
+      vaultReads++;
+      return { lockedWei: parseEther('20.05'), waterLevelWei: parseEther('20'), pendingWithdrawalWei: 0n };
+    },
+    simulate: async () => ({ accepted: false, detail: 'Denied(NoQuota)' }),
+  });
+  await post('/api/activate', await activation());
+  for (let i = 0; i < 3; i++) await post('/api/voucher', { address: BURNER }); // three refusals use the hourly cap
+  const reads = vaultReads;
+  const res = await post('/api/voucher', { address: BURNER });
+  assert.equal(res.status, 429);
+  assert.equal(vaultReads, reads);
+});
+
+test('L13: the proof must name a site this server serves', async () => {
+  const { post } = api();
+  const elsewhere = await activation(BURNER_KEY, BURNER, 'plain', NOW / 1000, BURNER_KEY, 'evil.example');
+  assert.equal((await post('/api/activate', elsewhere)).status, 401);
+  const tampered = { ...(await activation()), domain: 'localhost:8788' };
+  assert.equal((await post('/api/activate', tampered)).status, 401);
+  data(
+    await post(
+      '/api/activate',
+      await activation(BURNER_KEY, BURNER, 'plain', NOW / 1000, BURNER_KEY, 'localhost:8788'),
+    ),
+  );
+});
+
+test('L14: in session mode the session key must sign too', async () => {
+  const { post, calls } = api();
+  const wrongSender = await activation(MAIN_KEY, BURNER, 'session', NOW / 1000, MAIN_KEY);
+  assert.equal((await post('/api/activate', wrongSender)).status, 401);
+  assert.equal(
+    (await post('/api/activate', { ...(await activation(MAIN_KEY, BURNER, 'session')), senderProof: undefined }))
+      .status,
+    400,
+  );
+  assert.deepEqual(calls.quotas, []);
 });
