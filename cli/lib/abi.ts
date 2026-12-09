@@ -59,6 +59,12 @@ export const registryAbi = parseAbi([
   'event Locked(address indexed payer, uint256 amount, uint256 newBalance)',
 ]);
 
+/** Multicall3's own views, read inside the same aggregate call (viem's multicall3Abi lists only aggregate3). */
+export const multicall3ViewsAbi = parseAbi([
+  'function getBlockNumber() view returns (uint256 blockNumber)',
+  'function getEthBalance(address addr) view returns (uint256 balance)',
+]);
+
 /** The FaucetSponsor's per-sender allowance view (selector 0xbfd2385e, name resolved via 4byte). */
 export const faucetSponsorAbi = parseAbi([
   'function allowanceOf(address sender) view returns (uint256)',

@@ -5,6 +5,7 @@ import { preflightCommand, reportCommand, sendCommand } from './commands/tx.ts';
 import { vaultCommand } from './commands/vault.ts';
 import { verifyCommand } from './commands/verify.ts';
 import { warmupCommand } from './commands/warmup.ts';
+import { watchCommand } from './commands/watch.ts';
 import { requestsSent } from './lib/rpc.ts';
 import { flag, parseArgs } from './lib/store.ts';
 
@@ -23,6 +24,10 @@ const HELP = `pnpm gasless <command>
   report <txHash> …          who paid: receipt, sender balance and vault settlement
   warmup                     FaucetSponsor warmup: activation, valid, rejected, app revert
   verify                     boundary verification on QuotaGuardSponsor (writes evidence/)
+  watch [--interval 60] [--warn-below PHRS] [--webhook https://…] [--accounts 0x…,0x…]
+        [--top-up PHRS --max-total PHRS [--dry-run]] [--once]
+                             poll the vault, water level and quotas (one Multicall3 call per round);
+                             warn below the threshold (default 10 % of W); --once exits 2 (warn) or 3 (critical)
 `;
 
 async function main(): Promise<void> {
@@ -54,6 +59,8 @@ async function main(): Promise<void> {
       return warmupCommand();
     case 'verify':
       return verifyCommand();
+    case 'watch':
+      return watchCommand(args);
     default:
       console.log(HELP);
   }

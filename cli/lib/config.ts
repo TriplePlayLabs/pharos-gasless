@@ -14,6 +14,9 @@ export const FAUCET_SPONSOR: Address = '0x0873E89858D3B08da1B7Bd63a8846a12FfdB13
 /** Core challenge sponsor (ERC-1967 proxy, implementation 0x1c3eefb9…). */
 export const TARGETED_SPONSOR: Address = '0x78e4F60a08118F57b63f063bAC296cC38a4adA66';
 
+/** Multicall3 at its canonical address; deployed on Atlantic (3,808 bytes of code). */
+export const MULTICALL3: Address = '0xcA11bde05977b3631167028862bE2a173976CA11';
+
 /** M: `consensus.max_block_txs_size` from the ChainConfig system contract (0x3100…0000). */
 export const MAX_TXS_PER_BLOCK = 1000n;
 /** G: maximum gas per transaction; the proposal's authorization cap is min(G, 20,000,000). */
