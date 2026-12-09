@@ -200,6 +200,30 @@ pnpm check            # prettier, eslint, tsc, node --test, forge fmt --check, f
 pnpm check:secrets    # no .env tracked; no key from .env in the tree or the git history
 ```
 
+## Web demo: a new wallet, no gas, one transaction
+
+`pnpm demo` serves a small page at http://localhost:8788. It shows a brand-new user doing a sponsored action and who paid for it:
+
+1. The page makes a new wallet in the browser. Its key stays in `sessionStorage` and is never sent to the server.
+2. The server activates the wallet with 1 wei from `DEMO_FUNDER`, a separate low-balance key, so it exists in state (otherwise the node answers `errcode: 80004`).
+3. The server's owner key reserves a small quota for the wallet (`setAccount`: 1 transaction, 0.00025 PHRS), the same way A and B got theirs at deployment.
+4. The voucher issuer signs a single-use voucher for `ping(1)`, valid for 10 minutes. The server prepares the exact call and simulates `willPay`.
+5. The page signs the `0x53` with the CLI's own encoder (`cli/lib/tx53.ts`, bundled for the browser) and sends it through the server. The server relays only the call it prepared, with its voucher.
+6. The page shows the fee report from `cli/lib/attribution.ts`: the wallet paid 0, the vault paid gasUsed × 1 gwei, and the vault's drop matches the block's sponsored fees, with explorer links.
+
+To run it, set `DEMO_FUNDER_PRIVATE_KEY` (`pnpm gasless keys` creates it; then `pnpm gasless fund --to DEMO_FUNDER --amount 0.002`), `SPONSOR_OWNER_PRIVATE_KEY` and `ISSUER_PRIVATE_KEY` in `.env`, then run `pnpm demo`. The server refuses to start without them.
+
+The server caps activations (per wallet, per client, per minute and per hour) and vouchers (per wallet and per hour), and keeps a daily budget of sponsored fees. It stops taking new requests when the vault's headroom above the water level falls below `DEMO_MIN_HEADROOM_PHRS` (default 0.02), and when `DEMO_DISABLED=true`; the page then says so. `docs/deploy.md` lists every setting and how to host it.
+
+## Watch the vault
+
+`pnpm gasless watch` prints one status line per round (default every 60 s): the locked balance, the water level W = 1,000 × 20,000,000 × P, the headroom above W, any pending withdrawal, the pool and each account's quota. All of it is read in one Multicall3 `eth_call` per round.
+
+- It warns when the headroom is below 10 % of W, or below `--warn-below <PHRS>`.
+- `--webhook https://…` (or `GASLESS_WEBHOOK_URL`) receives a JSON alert whenever the level changes.
+- `--top-up <PHRS> --max-total <PHRS>` lets the owner refill the vault with `fundVault` when it is below the threshold, never more than `--max-total` per run. `--dry-run` only says what it would do.
+- `--once` runs one round and exits 0 (ok), 2 (below the threshold) or 3 (the node would refuse the vault), for cron or CI.
+
 ## How the boundary verification works
 
 **Three kinds of evidence.** `verify` first sends a real `0x53` from A through QuotaGuardSponsor and reports who paid (since 9 December the vault is above the water level, and the vault pays). It then proves each boundary with two kinds of evidence that do not depend on the vault:

@@ -36,7 +36,16 @@ export const atlantic = defineChain({
 export const txUrl = (hash: Hex): string => `${EXPLORER_URL}/tx/${hash}`;
 export const addressUrl = (address: Address): string => `${EXPLORER_URL}/address/${address}`;
 
-export const ROLES = ['FUNDER', 'SPONSOR_OWNER', 'ISSUER', 'ACCOUNT_A', 'ACCOUNT_B', 'ACCOUNT_C', 'WARMUP'] as const;
+export const ROLES = [
+  'FUNDER',
+  'SPONSOR_OWNER',
+  'ISSUER',
+  'ACCOUNT_A',
+  'ACCOUNT_B',
+  'ACCOUNT_C',
+  'WARMUP',
+  'DEMO_FUNDER',
+] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface RoleKey {

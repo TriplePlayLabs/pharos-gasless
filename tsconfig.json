@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["cli/**/*.ts"]
+  "include": ["cli/**/*.ts", "demo/**/*.ts"]
 }

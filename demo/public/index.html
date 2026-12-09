@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gasless demo: QuotaGuardSponsor</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <p class="kicker">Atlantic testnet demo by TriplePlay Labs</p>
+      <h1>A brand-new wallet, no gas, one transaction</h1>
+      <p>
+        This page makes a new wallet in your browser. It holds no PHRS. It calls <code>ping(1)</code> on a demo contract
+        with a sponsored (type <code>0x53</code>) transaction. The QuotaGuardSponsor contract pays the gas, and the page
+        shows who paid.
+      </p>
+    </header>
+
+    <main>
+      <p id="availability" class="notice" hidden></p>
+
+      <section aria-labelledby="wallet-heading">
+        <h2 id="wallet-heading">Your new wallet</h2>
+        <p class="mono" id="burner">Making a wallet…</p>
+        <fieldset id="session-options" hidden>
+          <legend>Session key (optional)</legend>
+          <label>
+            <input type="checkbox" id="use-session" />
+            Send through a session key
+          </label>
+          <p class="hint" id="session-hint">
+            Your main wallet signs a limited grant once, with no gas. A second key made in this browser then sends the
+            transaction, and the demo contract credits your main wallet. If your browser has a wallet extension, it is
+            used as the main wallet; otherwise the new wallet above is.
+          </p>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="run" disabled>Run the sponsored transaction</button>
+          <button type="button" id="reset" class="secondary">Start over with a new wallet</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="steps-heading">
+        <h2 id="steps-heading">Steps</h2>
+        <ol class="steps">
+          <li id="step-wallet" data-state="working">
+            <span class="name">Wallet made</span> <span class="state">Working…</span>
+            <p class="detail"></p>
+          </li>
+          <li id="step-grant" data-state="waiting" hidden>
+            <span class="name">Grant signed by the main wallet</span> <span class="state">Waiting</span>
+            <p class="detail">Signed once, with no gas. It limits the session key to one contract and function.</p>
+          </li>
+          <li id="step-activate" data-state="waiting">
+            <span class="name">Activated</span> <span class="state">Waiting</span>
+            <p class="detail">A new account must exist on chain, or the node refuses it (errcode 80004).</p>
+          </li>
+          <li id="step-quota" data-state="waiting">
+            <span class="name">Quota reserved</span> <span class="state">Waiting</span>
+            <p class="detail">The sponsor's owner reserves a small gas budget for this wallet.</p>
+          </li>
+          <li id="step-voucher" data-state="waiting">
+            <span class="name">Voucher issued</span> <span class="state">Waiting</span>
+            <p class="detail">The server signs a single-use permission for this one call.</p>
+          </li>
+          <li id="step-sign" data-state="waiting">
+            <span class="name">Signed in your browser</span> <span class="state">Waiting</span>
+            <p class="detail">The wallet signs the 0x53 transaction. Its key never leaves this page.</p>
+          </li>
+          <li id="step-mine" data-state="waiting">
+            <span class="name">Mined</span> <span class="state">Waiting</span>
+            <p class="detail">The node asks the sponsor, includes the transaction and charges the sponsor's vault.</p>
+          </li>
+        </ol>
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section id="report" aria-labelledby="report-heading" hidden>
+        <h2 id="report-heading" tabindex="-1">Who paid</h2>
+        <p id="report-summary"></p>
+        <table>
+          <tbody id="report-rows"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Testnet only: nothing here costs real money. Built by TriplePlay Labs for the Build Gasless challenge. Not
+        affiliated with Pharos.
+      </p>
+    </footer>
+  </body>
+</html>

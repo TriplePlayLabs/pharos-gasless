@@ -11,15 +11,17 @@
   },
   "scripts": {
     "gasless": "node cli/index.ts",
-    "test": "node --test \"cli/**/*.test.ts\"",
+    "test": "node --test \"cli/**/*.test.ts\" \"demo/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "check:secrets": "node cli/check-secrets.ts",
-    "lint": "eslint cli",
-    "format": "prettier --write cli \"*.md\"",
-    "format:check": "prettier --check cli",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && forge fmt --check && forge build && forge test"
+    "lint": "eslint cli demo",
+    "format": "prettier --write cli demo \"*.md\" \"docs/**/*.md\"",
+    "format:check": "prettier --check cli demo",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && forge fmt --check && forge build && forge test",
+    "demo": "node demo/server.ts"
   },
   "dependencies": {
+    "esbuild": "^0.28.2",
     "viem": "2.58.10"
   },
   "devDependencies": {

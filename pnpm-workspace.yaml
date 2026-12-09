@@ -1,0 +1,3 @@
+allowBuilds:
+  # The platform binary comes from an optional dependency; the install script is not needed.
+  esbuild: false

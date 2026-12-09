@@ -6,7 +6,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['cli/**/*.ts'],
+    files: ['cli/**/*.ts', 'demo/**/*.ts'],
     rules: {
       'no-console': 'off',
     },
