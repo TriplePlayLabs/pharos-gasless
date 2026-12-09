@@ -77,6 +77,7 @@ contract SessionForwarder is EIP712, Ownable2Step {
     error SessionDenied(Check reason);
     error ZeroAddress();
     error NonceNotHigher();
+    error RenounceDisabled();
 
     constructor(address initialOwner) EIP712("SessionForwarder", "1") Ownable(initialOwner) {}
 
@@ -147,6 +148,12 @@ contract SessionForwarder is EIP712, Ownable2Step {
         if (target == address(0)) revert ZeroAddress();
         isAllowedCall[target][selector] = allowed;
         emit CallPermissionSet(target, selector, allowed);
+    }
+
+    /// @notice Disabled: without an owner nobody could change which calls a grant may reach. Ownership
+    ///         moves only with the two-step transfer.
+    function renounceOwnership() public pure override {
+        revert RenounceDisabled();
     }
 
     // ---------------------------------------------------------------- internals

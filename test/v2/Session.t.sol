@@ -181,6 +181,13 @@ contract SessionTest is BaseV2Test {
         _exec(g, sig, _ping(1));
     }
 
+    function test_defence_renounceOwnershipReverts() public {
+        vm.expectRevert(SessionForwarder.RenounceDisabled.selector);
+        vm.prank(owner);
+        forwarder.renounceOwnership();
+        assertEq(forwarder.owner(), owner);
+    }
+
     function test_defence_wrongSessionKey() public {
         SessionForwarder.Grant memory g = _grant();
         bytes memory sig = _sign(g, mainKey);
