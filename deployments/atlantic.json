@@ -42,5 +42,28 @@
       "txLimit": 0,
       "budgetWei": "0"
     }
+  },
+  "v2": {
+    "sponsor": "0x71E064915E924a8220D73afB65C813acd46633aF",
+    "forwarder": "0xa3a17FD3CB11Ad6Aae7AE8FeD646d15C7E1eBB01",
+    "sessionCounter": "0x7B477B5A581e31281D0c32E14bB2169CD47c683A",
+    "quotaManager": "0x0175bF6799dC11BC4C2d78475aba2443cb8D7eFa",
+    "activation": {
+      "txLimit": 1,
+      "budgetWei": "250000000000000",
+      "managerSubCapWei": "2500000000000000"
+    },
+    "deployedAtBlock": "34244199",
+    "txs": {
+      "deployForwarder": "0xa795a6f203e8880987c9752bec2c9dbfcb968b876e1bee5e8f64a0f3a596c800",
+      "deploySessionCounter": "0x691dac11ace0bd687e620613a05666e380ef4f870704001bb17285571393ecdc",
+      "deploySponsorV2": "0xc8ed055633e6d4a7f0421b7aca19932e4da34ae6cb7262da070c5fcbbd013370",
+      "vaultMaxGasPrice": "0xfcc77913dc7cbc7b585c79afd94b5c47a8c5e8440799543e0cfa5be7d77efb0f",
+      "allowCounterPing": "0xfc34294891b074dd6d7060022ca03bba56080f8e94b149944ba94ea712014ec9",
+      "allowForwarderExecute": "0xb826f1277fc511d6e049460cd26152110c46f2aaa67db6a43f3535b3db69631a",
+      "allowSessionCounterPing": "0x4434cb2b370ac8676d515d0ce0bfdc8a09534204b008ba0963423b00f7310b1c",
+      "setQuotaManager": "0xb89493e99cdb9d06d740e97f8796d0fd3ac3c9461dccea24eb5a2ef64d8d08f1",
+      "forwarderAllowPing": "0x5b72b443c5b2dbc64cb123a0ddd2b5f2e34d009528836bb859a2efa4b9846a97"
+    }
   }
 }

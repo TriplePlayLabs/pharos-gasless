@@ -1,6 +1,7 @@
 // pnpm gasless <command> — QuotaGuardSponsor CLI for Pharos Atlantic (chain 688689). TriplePlay Labs.
 import { fundCommand, keysCommand, statusCommand } from './commands/accounts.ts';
 import { deployCommand } from './commands/deploy.ts';
+import { deployV2Command, v2VaultCommand } from './commands/deployV2.ts';
 import { preflightCommand, reportCommand, sendCommand } from './commands/tx.ts';
 import { vaultCommand } from './commands/vault.ts';
 import { verifyCommand } from './commands/verify.ts';
@@ -14,9 +15,13 @@ const HELP = `pnpm gasless <command>
 
   keys                       create missing role keys in .env (never printed)
   status                     activation, nonce and balance per role; vault and quotas
-  fund --to A,B,C --amount X top up roles from FUNDER to at least X PHRS
+  fund --to A,B,C --amount X [--yes]
+                             top up roles from FUNDER to at least X PHRS
   deploy [--force]           deploy GaslessCounter x2 + QuotaGuardSponsor and configure quotas
-  vault [--fund X] [--max-gas-price-gwei N] [--withdraw] [--claim]
+  deploy-v2 [--force]        deploy QuotaGuardSponsorV2 + SessionForwarder + SessionCounter next to v1
+  v2-vault [--fund X --yes] [--pool-cap X]
+                             fund the v2 vault and set its pool cap (kept within the headroom on chain)
+  vault [--fund X --yes] [--max-gas-price-gwei N] [--withdraw] [--claim]
                              manage the sponsor's SponsorRegistry vault; shows the water level
   preflight --as A --payer quota|faucet|targeted|0x… [--target counter|other|0x…]
             [--call ping:1|pong:1|0x…] [--value WEI] [--gas N] [--max-fee-gwei N] [--voucher own|A|B|C|none]
@@ -26,7 +31,7 @@ const HELP = `pnpm gasless <command>
   warmup                     FaucetSponsor warmup: activation, valid, rejected, app revert
   verify                     boundary verification on QuotaGuardSponsor (writes evidence/)
   watch [--interval 60] [--warn-below PHRS] [--webhook https://…] [--accounts 0x…,0x…]
-        [--top-up PHRS --max-total PHRS [--dry-run]] [--once]
+        [--top-up PHRS --max-total PHRS [--max-daily PHRS] (--yes | --dry-run)] [--once]
                              poll the vault, water level and quotas (one Multicall3 call per round);
                              warn below the threshold (default 10 % of W); --once exits 2 (warn) or 3 (critical)
 `;
@@ -47,6 +52,14 @@ async function main(): Promise<void> {
       );
     case 'deploy':
       return deployCommand(args.flags.force === true);
+    case 'deploy-v2':
+      return deployV2Command(args.flags.force === true);
+    case 'v2-vault':
+      return v2VaultCommand({
+        fund: flag(args, 'fund'),
+        poolCap: flag(args, 'pool-cap'),
+        yes: args.flags.yes === true,
+      });
     case 'vault':
       return vaultCommand({
         fund: flag(args, 'fund'),

@@ -33,12 +33,13 @@ test('willPay has the selector the protocol calls, which is also the ISponsor in
   assert.equal(toFunctionSelector(willPay), '0x1e0cf379');
 });
 
-test('REASONS lists the Reason enum of the contract source, in order', () => {
-  const source = readFileSync('src/QuotaGuardSponsor.sol', 'utf8');
-  const body = /enum Reason \{([^}]*)\}/.exec(source)?.[1] ?? '';
-  const names = body
-    .split(',')
-    .map((n) => n.trim())
-    .filter(Boolean);
-  assert.deepEqual(names, [...REASONS]);
+test('REASONS lists the Reason enum of v2 in order, and v1 is its prefix', () => {
+  const reasons = (file: string): string[] =>
+    (/enum Reason \{([^}]*)\}/.exec(readFileSync(file, 'utf8'))?.[1] ?? '')
+      .split(',')
+      .map((n) => n.trim())
+      .filter(Boolean);
+  assert.deepEqual(reasons('src/v2/QuotaGuardSponsorV2.sol'), [...REASONS]);
+  const v1 = reasons('src/QuotaGuardSponsor.sol');
+  assert.deepEqual(v1, REASONS.slice(0, v1.length));
 });

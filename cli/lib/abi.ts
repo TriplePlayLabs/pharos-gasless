@@ -92,6 +92,8 @@ export const REASONS = [
   'CooldownActive',
   'TxLimitReached',
   'BudgetExceeded',
+  // QuotaGuardSponsorV2 only:
+  'SessionInvalid',
 ] as const;
 export type Reason = (typeof REASONS)[number];
 

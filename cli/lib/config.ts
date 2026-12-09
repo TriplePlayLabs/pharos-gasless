@@ -1,11 +1,11 @@
 // Network constants for Pharos Atlantic Testnet and how each was established (see README, "Findings").
-import { defineChain, getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
+import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
 import { existsSync } from 'node:fs';
 
-export const ATLANTIC_CHAIN_ID = 688_689;
-export const PUBLIC_RPC_URL = 'https://atlantic.dplabs-internal.com';
-export const EXPLORER_URL = 'https://atlantic.pharosscan.xyz';
+import { ATLANTIC_CHAIN_ID, EXPLORER_URL, PUBLIC_RPC_URL, atlantic } from './network.ts';
+
+export { ATLANTIC_CHAIN_ID, EXPLORER_URL, PUBLIC_RPC_URL, atlantic };
 
 /** SponsorRegistry proxy: emitted `Locked` when the TargetedSponsor ran fundAndLock() (tx 0xf8863d34…). */
 export const SPONSOR_REGISTRY: Address = '0x6971878D08a820dCd2ac83a879752788aDE4F6C5';
@@ -24,15 +24,6 @@ export const MAX_GAS_PER_TX = 20_000_000n;
 /** Base fee observed on every Atlantic block (`chain.gas_price` = 1 gwei). */
 export const BASE_FEE_WEI = 1_000_000_000n;
 
-export const atlantic = defineChain({
-  id: ATLANTIC_CHAIN_ID,
-  name: 'Pharos Atlantic Testnet',
-  nativeCurrency: { name: 'PHRS', symbol: 'PHRS', decimals: 18 },
-  rpcUrls: { default: { http: [PUBLIC_RPC_URL] } },
-  blockExplorers: { default: { name: 'PharosScan', url: EXPLORER_URL } },
-  testnet: true,
-});
-
 export const txUrl = (hash: Hex): string => `${EXPLORER_URL}/tx/${hash}`;
 export const addressUrl = (address: Address): string => `${EXPLORER_URL}/address/${address}`;
 
@@ -45,6 +36,7 @@ export const ROLES = [
   'ACCOUNT_C',
   'WARMUP',
   'DEMO_FUNDER',
+  'QUOTA_MANAGER',
 ] as const;
 export type Role = (typeof ROLES)[number];
 

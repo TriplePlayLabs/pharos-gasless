@@ -32,13 +32,15 @@ const DeploymentSchema = z.object({
   }),
   poolCapWei: decimal,
   accounts: z.record(z.string(), z.object({ address, txLimit: z.number().int().nonnegative(), budgetWei: decimal })),
-  /** The session-key contracts and the v2 sponsor, once `pnpm gasless deploy-sessions` has run. */
-  sessions: z
+  /** QuotaGuardSponsorV2 with its session forwarder, once `pnpm gasless deploy-v2` has run. */
+  v2: z
     .object({
-      sponsorV2: address,
+      sponsor: address,
       forwarder: address,
       sessionCounter: address,
       quotaManager: address,
+      activation: z.object({ txLimit: z.number().int().positive(), budgetWei: decimal, managerSubCapWei: decimal }),
+      deployedAtBlock: decimal,
       txs: z.record(z.string(), hash),
     })
     .optional(),
