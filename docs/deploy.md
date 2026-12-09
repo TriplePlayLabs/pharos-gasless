@@ -57,7 +57,7 @@ Keys come from Secret Manager; the rest are plain variables.
 PROJECT=<gcp-project>; REGION=europe-west1; SERVICE=pharos-gasless-demo
 REPO=$REGION-docker.pkg.dev/$PROJECT/demo/$SERVICE
 # A runtime identity that can read only these three secrets, nothing else in the project.
-RUNTIME_SA=gasless-demo@$PROJECT.iam.gserviceaccount.com
+RUNTIME_SA=gasless-run@$PROJECT.iam.gserviceaccount.com
 
 # Secrets: read from the local .env without printing them.
 for name in DEMO_FUNDER QUOTA_MANAGER ISSUER; do
