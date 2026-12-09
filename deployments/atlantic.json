@@ -44,26 +44,26 @@
     }
   },
   "v2": {
-    "sponsor": "0x71E064915E924a8220D73afB65C813acd46633aF",
-    "forwarder": "0xa3a17FD3CB11Ad6Aae7AE8FeD646d15C7E1eBB01",
-    "sessionCounter": "0x7B477B5A581e31281D0c32E14bB2169CD47c683A",
+    "sponsor": "0x501F837E92d1c62230E6393251C63f1f736CdB73",
+    "forwarder": "0xEB2e6487a97b0781D0136294B9884b56EE1F9edf",
+    "sessionCounter": "0x06701cFc806a3239AdD1815D53d7D0B5d0b116B1",
     "quotaManager": "0x0175bF6799dC11BC4C2d78475aba2443cb8D7eFa",
     "activation": {
       "txLimit": 1,
       "budgetWei": "250000000000000",
       "managerSubCapWei": "2500000000000000"
     },
-    "deployedAtBlock": "34244199",
+    "deployedAtBlock": "34260592",
     "txs": {
-      "deployForwarder": "0xa795a6f203e8880987c9752bec2c9dbfcb968b876e1bee5e8f64a0f3a596c800",
-      "deploySessionCounter": "0x691dac11ace0bd687e620613a05666e380ef4f870704001bb17285571393ecdc",
-      "deploySponsorV2": "0xc8ed055633e6d4a7f0421b7aca19932e4da34ae6cb7262da070c5fcbbd013370",
-      "vaultMaxGasPrice": "0xfcc77913dc7cbc7b585c79afd94b5c47a8c5e8440799543e0cfa5be7d77efb0f",
-      "allowCounterPing": "0xfc34294891b074dd6d7060022ca03bba56080f8e94b149944ba94ea712014ec9",
-      "allowForwarderExecute": "0xb826f1277fc511d6e049460cd26152110c46f2aaa67db6a43f3535b3db69631a",
-      "allowSessionCounterPing": "0x4434cb2b370ac8676d515d0ce0bfdc8a09534204b008ba0963423b00f7310b1c",
-      "setQuotaManager": "0xb89493e99cdb9d06d740e97f8796d0fd3ac3c9461dccea24eb5a2ef64d8d08f1",
-      "forwarderAllowPing": "0x5b72b443c5b2dbc64cb123a0ddd2b5f2e34d009528836bb859a2efa4b9846a97"
+      "deployForwarder": "0x3040edc09a50d3c53fd708560f2cec92b757f3217922cd33104cef1897933457",
+      "deploySessionCounter": "0x8ff335a24079b214258042e029389bf450f30e462a4124be9d94e23fd91844f7",
+      "deploySponsorV2": "0xd708113761441aa7d932d8804fd5292828eec1443391c7203009754000a9ac9e",
+      "vaultMaxGasPrice": "0x972453909ff41d5e5b8972bec9d864281b8196da3b1006e4aa28930dae694270",
+      "allowCounterPing": "0xe6cfbbb901f93b3150c490d568b18bd4d348efd0167e62b4497b04ca826d3502",
+      "allowForwarderExecute": "0x094264fdd471b591d9f2cea17503b40ce17e3a2ed86ae6cc5f975abeeff9e925",
+      "allowSessionCounterPing": "0x9afee68fdfc4540715ffb286189cb1c3618235df39c491110dcc92f8344e13e6",
+      "setQuotaManager": "0x42f2ed530388b6c2e8260b5577cdb1def6812e12e9ff11a3256e2db800c1eec3",
+      "forwarderAllowPing": "0xdd162eef4988daf8fda60308565e576bf07066693b61cb4414a2f482cb91ed1f"
     }
   }
 }

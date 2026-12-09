@@ -22,10 +22,10 @@ import { createLimits } from './limits.ts';
 import { activationMessage } from './proof.ts';
 import type { QuotaState } from './types.ts';
 
-const SPONSOR: Address = '0x71E064915E924a8220D73afB65C813acd46633aF';
+const SPONSOR: Address = '0x501F837E92d1c62230E6393251C63f1f736CdB73';
 const COUNTER: Address = '0x409cc749cD3797DCb7398D675F9DcD49a4422170';
-const FORWARDER: Address = '0xa3a17FD3CB11Ad6Aae7AE8FeD646d15C7E1eBB01';
-const SESSION_COUNTER: Address = '0x7B477B5A581e31281D0c32E14bB2169CD47c683A';
+const FORWARDER: Address = '0xEB2e6487a97b0781D0136294B9884b56EE1F9edf';
+const SESSION_COUNTER: Address = '0x06701cFc806a3239AdD1815D53d7D0B5d0b116B1';
 const PROTECTED: Address = '0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01';
 // Derived at run time so the repository holds no key literal; used only in this test.
 const BURNER_KEY = keccak256(toHex('gasless demo api test burner'));

@@ -4,7 +4,7 @@ This guide puts `pnpm demo` online at `pharos-gasless.tripleplaylabs.com`. The h
 
 ## Before it can go public: fund the v2 vault (owner decision)
 
-The node sponsors a `0x53` only while the payer's vault holds at least the water level W = 1,000 × 20,000,000 × P. At P = 1 gwei that is **20 PHRS**. The v2 vault (`0x71E064915E924a8220D73afB65C813acd46633aF`) is empty, and the owner key holds about 0.83 PHRS. Until the owner locks 20 PHRS plus the headroom, the page loads but says the vault is low, and nothing is sent.
+The node sponsors a `0x53` only while the payer's vault holds at least the water level W = 1,000 × 20,000,000 × P. At P = 1 gwei that is **20 PHRS**. The v2 vault (`0x501F837E92d1c62230E6393251C63f1f736CdB73`) is empty, and the owner key holds about 0.83 PHRS. Until the owner locks 20 PHRS plus the headroom, the page loads but says the vault is low, and nothing is sent.
 
 Once the PHRS is there:
 
@@ -102,5 +102,5 @@ A wrong value lets a client choose its own rate-limit key, so check it once afte
 - The target, function, expiry, gas limit and fee are fixed on the server. Before it relays, it checks that the signed `0x53` is exactly that call with its voucher. That check keeps the demo's budget honest; it is **not** the security boundary. The contract is: it pays only for allowlisted calls with a valid voucher bound to the exact calldata, gas limit and fee, within the quota holder's budget, and its pool cap stays within the vault's headroom.
 - The server activates only wallets that prove they hold their key (a signed message, at most 5 minutes old), never an address in `deployments/atlantic.json` or a role key it knows, and never an account that already has or had a quota. On v2 the contract enforces the last point too.
 - The activation proof is a Sign-In-with-Ethereum-style message naming the site (one of `DEMO_ALLOWED_HOSTS`), the chain, both keys and the time. In session mode both the main wallet and the session key sign it. Requests for one key run one at a time, so parallel requests cannot reserve twice.
-- **Known gap, needs a redeploy:** the deployed `SessionForwarder` still inherits OpenZeppelin's `renounceOwnership`. If the owner renounced it, nobody could change which calls a grant may reach; existing grants and revocation keep working, and no funds are at stake (the forwarder holds none). The fix (an override that reverts, as in QuotaGuardSponsorV2) means redeploying the forwarder, the SessionCounter and the v2 sponsor, which is best done together with funding the v2 vault. Until then: never call it.
+- `renounceOwnership` reverts on QuotaGuardSponsorV2 and on the SessionForwarder, so neither can lose its owner by accident; ownership moves only with the two-step transfer.
 - No key is ever sent to the browser or written to a log; errors shown to users carry no internals, and the RPC URL is redacted from every logged error.

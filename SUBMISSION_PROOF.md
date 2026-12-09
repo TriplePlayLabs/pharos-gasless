@@ -187,12 +187,12 @@ Each run made a new wallet in a 360 px browser. The page never sent its key; the
 
 ### Version 2 deployment (vault not funded)
 
-Deployed by the owner, who paid the gas; the v1 vault did not move. Every transaction is listed in `deployments/atlantic.json` under `v2`.
+Deployed by the owner, who paid the gas; the v1 vault did not move. Every transaction is listed in `deployments/atlantic.json` under `v2`. Redeployed on 9 December 2026 so that the SessionForwarder also refuses `renounceOwnership` (the last point of the security review). The first v2 set (sponsor `0x71E064915E924a8220D73afB65C813acd46633aF`) was never funded and is not used.
 
 | Contract            | Address                                      | Deploy transaction                                                   |
 | ------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
-| SessionForwarder    | `0xa3a17FD3CB11Ad6Aae7AE8FeD646d15C7E1eBB01` | `0xa795a6f203e8880987c9752bec2c9dbfcb968b876e1bee5e8f64a0f3a596c800` |
-| SessionCounter      | `0x7B477B5A581e31281D0c32E14bB2169CD47c683A` | `0x691dac11ace0bd687e620613a05666e380ef4f870704001bb17285571393ecdc` |
-| QuotaGuardSponsorV2 | `0x71E064915E924a8220D73afB65C813acd46633aF` | `0xc8ed055633e6d4a7f0421b7aca19932e4da34ae6cb7262da070c5fcbbd013370` |
+| SessionForwarder    | `0xEB2e6487a97b0781D0136294B9884b56EE1F9edf` | `0x3040edc09a50d3c53fd708560f2cec92b757f3217922cd33104cef1897933457` |
+| SessionCounter      | `0x06701cFc806a3239AdD1815D53d7D0B5d0b116B1` | `0x8ff335a24079b214258042e029389bf450f30e462a4124be9d94e23fd91844f7` |
+| QuotaGuardSponsorV2 | `0x501F837E92d1c62230E6393251C63f1f736CdB73` | `0xd708113761441aa7d932d8804fd5292828eec1443391c7203009754000a9ac9e` |
 
 Configured: vault max gas price 1 gwei; allowlist `GaslessCounter.ping`, `SessionForwarder.execute` and `SessionCounter.ping`; quota manager `0x0175bF6799dC11BC4C2d78475aba2443cb8D7eFa` with 1 transaction and 0.00025 PHRS per wallet and a 0.0025 PHRS sub-cap; the forwarder allows `SessionCounter.ping`. No sponsored transaction has run through v2 yet, because its vault needs the full 20 PHRS water level.
