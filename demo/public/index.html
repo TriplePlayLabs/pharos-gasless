@@ -24,6 +24,7 @@
       <section aria-labelledby="wallet-heading">
         <h2 id="wallet-heading">Your new wallet</h2>
         <p class="mono" id="burner">Making a wallet…</p>
+        <p class="hint">Before it is activated, the wallet signs a short message to prove the key is yours.</p>
         <fieldset id="session-options" hidden>
           <legend>Session key (optional)</legend>
           <label>
@@ -49,17 +50,20 @@
             <span class="name">Wallet made</span> <span class="state">Working…</span>
             <p class="detail"></p>
           </li>
-          <li id="step-grant" data-state="waiting" hidden>
-            <span class="name">Grant signed by the main wallet</span> <span class="state">Waiting</span>
-            <p class="detail">Signed once, with no gas. It limits the session key to one contract and function.</p>
-          </li>
           <li id="step-activate" data-state="waiting">
             <span class="name">Activated</span> <span class="state">Waiting</span>
             <p class="detail">A new account must exist on chain, or the node refuses it (errcode 80004).</p>
           </li>
           <li id="step-quota" data-state="waiting">
             <span class="name">Quota reserved</span> <span class="state">Waiting</span>
-            <p class="detail">The sponsor's owner reserves a small gas budget for this wallet.</p>
+            <p class="detail">
+              The sponsor's quota manager reserves a small gas budget for this wallet. It can only do that for new
+              wallets.
+            </p>
+          </li>
+          <li id="step-grant" data-state="waiting" hidden>
+            <span class="name">Grant signed by the main wallet</span> <span class="state">Waiting</span>
+            <p class="detail">Signed once, with no gas. It limits the session key to one contract and function.</p>
           </li>
           <li id="step-voucher" data-state="waiting">
             <span class="name">Voucher issued</span> <span class="state">Waiting</span>

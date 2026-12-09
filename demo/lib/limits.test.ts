@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseEther, type Address } from 'viem';
 
-import { createLimits, createSerialLock, createWindow } from './limits.ts';
-import { clientAddress, missingKeys, parseSettings } from './settings.ts';
+import { BusyError, createLimits, createRequestLimiter, createSerialLock, createWindow } from './limits.ts';
+import { clientAddress, clientKey, missingKeys, parseSettings } from './settings.ts';
 
 const addr = (n: number): Address => `0x${n.toString(16).padStart(40, '0')}`;
 const SETTINGS = {
@@ -98,16 +98,32 @@ test('serial lock runs tasks one at a time, in order, and survives a failure', a
   assert.equal(results[2]?.status, 'fulfilled');
 });
 
-const KEYS = { DEMO_FUNDER_PRIVATE_KEY: 'x', SPONSOR_OWNER_PRIVATE_KEY: 'x', ISSUER_PRIVATE_KEY: 'x' };
+const KEYS = { DEMO_FUNDER_PRIVATE_KEY: 'x', QUOTA_MANAGER_PRIVATE_KEY: 'x', ISSUER_PRIVATE_KEY: 'x' };
 
 test('settings: refuses to start without the key secrets and names only the missing variables', () => {
   // The main funder key is not enough: the demo uses its own low-balance key.
   assert.deepEqual(missingKeys({ FUNDER_PRIVATE_KEY: 'x' }), [
     'DEMO_FUNDER_PRIVATE_KEY',
-    'SPONSOR_OWNER_PRIVATE_KEY',
+    'QUOTA_MANAGER_PRIVATE_KEY',
     'ISSUER_PRIVATE_KEY',
   ]);
+  assert.deepEqual(missingKeys({ ...KEYS }, 'v1'), ['SPONSOR_OWNER_PRIVATE_KEY']);
   assert.throws(() => parseSettings({}), /missing required secrets: DEMO_FUNDER_PRIVATE_KEY/);
+});
+
+test('settings: a public demo runs v2 only and refuses to hold the owner or main funder key', () => {
+  const pub = { ...KEYS, DEMO_HOST: '0.0.0.0' };
+  assert.equal(parseSettings(pub).isPublic, true);
+  assert.equal(parseSettings(KEYS).isPublic, false);
+  assert.throws(() => parseSettings({ ...pub, SPONSOR_OWNER_PRIVATE_KEY: 'x' }), /must not hold SPONSOR_OWNER/);
+  assert.throws(() => parseSettings({ ...pub, FUNDER_PRIVATE_KEY: 'x' }), /must not hold FUNDER/);
+  assert.throws(
+    () =>
+      parseSettings({ ...KEYS, SPONSOR_OWNER_PRIVATE_KEY: 'x', DEMO_POLICY: 'v1', DEMO_ALLOWED_HOSTS: 'a.example' }),
+    /only on localhost/,
+  );
+  assert.equal(parseSettings({ ...KEYS, SPONSOR_OWNER_PRIVATE_KEY: 'x', DEMO_POLICY: 'v1' }).policy, 'v1');
+  assert.throws(() => parseSettings({ ...KEYS, DEMO_POLICY: 'v3' }), /DEMO_POLICY/);
 });
 
 test('settings: defaults, Cloud Run PORT, allowed hosts and the kill switch', () => {
@@ -157,4 +173,52 @@ test('client address: spoofed X-Forwarded-For entries are ignored; only trusted 
   // Behind a Google HTTPS load balancer: client, then the balancer's own address.
   assert.equal(clientAddress('169.254.1.1', 'spoofed, 198.51.100.9, 35.191.0.1', 2), '198.51.100.9');
   assert.equal(clientAddress('169.254.1.1', undefined, 1), '169.254.1.1');
+});
+
+test('client key: IPv6 clients are keyed on their /64, IPv4-mapped addresses as IPv4', () => {
+  assert.equal(clientKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::/64');
+  assert.equal(clientKey('2001:db8:1:2::1'), '2001:db8:1:2::/64');
+  assert.equal(clientKey('2001:0db8:0001:0002:0:0:0:9'), '2001:db8:1:2::/64');
+  assert.equal(clientKey('::ffff:198.51.100.9'), '198.51.100.9');
+  assert.equal(clientKey('198.51.100.9'), '198.51.100.9');
+  assert.equal(clientAddress('x', 'a, 2001:db8:1:2::77', 1), '2001:db8:1:2::/64');
+});
+
+test('request limiter: per client and in all, before any route runs', () => {
+  const c = clock();
+  const take = createRequestLimiter({ perClientPerMinute: 2, globalPerMinute: 3, maxClients: 2 }, c.now);
+  assert.equal(take('a').ok, true);
+  assert.equal(take('a').ok, true);
+  assert.equal(take('a').ok, false);
+  assert.equal(take('b').ok, true);
+  assert.equal(take('c').ok, false); // global 3 per minute reached
+  c.advance(60_000);
+  assert.equal(take('c').ok, true); // old clients pruned, room again
+});
+
+test('releaseVoucher returns today’s reservation only', () => {
+  const c = clock();
+  const l = createLimits({ ...SETTINGS, dailyBudgetWei: 10n }, c.now);
+  assert.equal(l.takeVoucher(addr(1), 6n).ok, true);
+  assert.equal(l.budgetLeftWei(), 4n);
+  l.releaseVoucher(6n, c.now());
+  assert.equal(l.budgetLeftWei(), 10n);
+  assert.equal(l.takeVoucher(addr(1), 6n).ok, true);
+  const at = c.now();
+  c.advance(86_400_000);
+  l.releaseVoucher(6n, at); // yesterday's: ignored
+  assert.equal(l.budgetLeftWei(), 10n);
+});
+
+test('serial lock refuses work beyond its queue bound', async () => {
+  const serial = createSerialLock(1);
+  let release: () => void = () => undefined;
+  const first = serial(() => new Promise<void>((r) => (release = r)));
+  await assert.rejects(
+    serial(async () => undefined),
+    BusyError,
+  );
+  release();
+  await first;
+  await serial(async () => undefined);
 });

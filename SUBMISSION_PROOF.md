@@ -171,3 +171,28 @@ All run again on 9 December 2026, after the docs were updated, with these exit c
 | `pnpm lint`          | 0         |                                                                                                                                             |
 | `pnpm format:check`  | 0         |                                                                                                                                             |
 | `pnpm check:secrets` | 0         | No `.env` tracked. None of the role keys appears in the tree or the history                                                                 |
+
+## After the submission: demo and version 2 (branch `feat/watch-and-demo`)
+
+### Web demo runs on v1 (localhost)
+
+Each run made a new wallet in a 360 px browser. The page never sent its key; the server saw the address, the activation proof and the signed `0x53`.
+
+| Run                                                        | Step                                      | Transaction                                                                                                                                                                   | Result                                                                                                          |
+| ---------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 9 Dec, burner `0x04911A646EbdCFFE2E5E458A788Bd624C772A460` | sponsored `ping(1)`                       | [`0xf57d64fd37e98ffc0b2d7ec816c3c719ab405adac146edc19819cae7763143e0`](https://atlantic.pharosscan.xyz/tx/0xf57d64fd37e98ffc0b2d7ec816c3c719ab405adac146edc19819cae7763143e0) | block 34241527, success, 107,466 gas. Wallet paid 0; vault 20.049801974 → 20.049694508 PHRS; settlement matches |
+| 9 Dec, burner `0x571C08f2225123975E8Ade64558C227B3E876967` | activation, 1 wei from `DEMO_FUNDER`      | [`0xd010beb372e9b7d0daa7359d420229eb2b644d52687de12ae881afede95e3a8b`](https://atlantic.pharosscan.xyz/tx/0xd010beb372e9b7d0daa7359d420229eb2b644d52687de12ae881afede95e3a8b) | success                                                                                                         |
+|                                                            | quota (`setAccount`, owner, v1 localhost) | [`0x5d875bf6e9994895620c07f0ddc4342695483a188dffd4bce452d5228955a6b1`](https://atlantic.pharosscan.xyz/tx/0x5d875bf6e9994895620c07f0ddc4342695483a188dffd4bce452d5228955a6b1) | success                                                                                                         |
+|                                                            | sponsored `ping(1)`                       | [`0xb1f97c8431e17d25a1ff322521bfa3608616f1df0eabd0d39816021ae8453ee2`](https://atlantic.pharosscan.xyz/tx/0xb1f97c8431e17d25a1ff322521bfa3608616f1df0eabd0d39816021ae8453ee2) | block 34244740, success, 107,454 gas. Wallet paid 0; vault 20.049694508 → 20.049587054 PHRS; settlement matches |
+
+### Version 2 deployment (vault not funded)
+
+Deployed by the owner, who paid the gas; the v1 vault did not move. Every transaction is listed in `deployments/atlantic.json` under `v2`.
+
+| Contract            | Address                                      | Deploy transaction                                                   |
+| ------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
+| SessionForwarder    | `0xa3a17FD3CB11Ad6Aae7AE8FeD646d15C7E1eBB01` | `0xa795a6f203e8880987c9752bec2c9dbfcb968b876e1bee5e8f64a0f3a596c800` |
+| SessionCounter      | `0x7B477B5A581e31281D0c32E14bB2169CD47c683A` | `0x691dac11ace0bd687e620613a05666e380ef4f870704001bb17285571393ecdc` |
+| QuotaGuardSponsorV2 | `0x71E064915E924a8220D73afB65C813acd46633aF` | `0xc8ed055633e6d4a7f0421b7aca19932e4da34ae6cb7262da070c5fcbbd013370` |
+
+Configured: vault max gas price 1 gwei; allowlist `GaslessCounter.ping`, `SessionForwarder.execute` and `SessionCounter.ping`; quota manager `0x0175bF6799dC11BC4C2d78475aba2443cb8D7eFa` with 1 transaction and 0.00025 PHRS per wallet and a 0.0025 PHRS sub-cap; the forwarder allows `SessionCounter.ping`. No sponsored transaction has run through v2 yet, because its vault needs the full 20 PHRS water level.

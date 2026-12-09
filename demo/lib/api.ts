@@ -1,107 +1,66 @@
 // The demo's JSON API, with every chain action injected. It never sees a private key from the browser:
-// the browser sends only addresses, a signed grant (session mode) and the 0x53 transaction it signed.
-// The server prepares the exact call (target and calldata) for each wallet and relays nothing else.
+// the browser sends addresses, a signed activation proof, a signed grant (session mode) and the 0x53
+// transaction it signed. The server prepares the exact call for each sender and relays nothing else.
+// That relay check keeps the demo's own budget honest; it is not the security boundary. The contract is:
+// it pays only for allowlisted calls with a valid voucher, within the quota holder's budget.
 // Responses are { ok: true, data } or { ok: false, error }; errors never carry internals.
 import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
 
-import type { Attribution } from '../../cli/lib/attribution.ts';
-import { selectorOf } from '../../cli/lib/sponsorship.ts';
+import { errorText } from '../../cli/lib/config.ts';
 import { decodeSponsoredTx, type SponsoredTxFields } from '../../cli/lib/tx53.ts';
-import type { Limits } from './limits.ts';
+import type { Grant } from '../../cli/lib/v2.ts';
+import { pingCall } from './calls.ts';
+import { BusyError, createSerialLock, type Limits } from './limits.ts';
+import { verifyActivation } from './proof.ts';
+import { grantJson, makeGrant, sessionCall, type SessionSetup } from './session.ts';
+import {
+  ClientError,
+  type ApiRequest,
+  type ApiResponse,
+  type ChainDeps,
+  type DemoConfig,
+  type Mode,
+  type PreparedCall,
+  type QuotaState,
+} from './types.ts';
 
-export interface VaultReading {
-  readonly lockedWei: bigint;
-  readonly waterLevelWei: bigint;
-  readonly pendingWithdrawalWei: bigint;
+export { ClientError } from './types.ts';
+export type { ApiRequest, ApiResponse, ChainDeps, DemoConfig } from './types.ts';
+
+interface Stage {
+  readonly mode: Mode;
+  readonly holder: Address;
+  readonly sender: Address;
+  readonly createdAt: number;
+  readonly step: 'activated' | 'granted' | 'vouchered' | 'sent';
+  readonly grant?: Grant;
+  readonly call?: PreparedCall;
+  readonly payerData?: Hex;
+  readonly voucherExpiresAt?: number;
+  readonly reservedWei?: bigint;
+  readonly reservedAt?: number;
+  readonly hash?: Hex;
 }
-
-export interface ChainDeps {
-  readonly vault: () => Promise<VaultReading>;
-  readonly pool: () => Promise<{ totalAllocatedWei: bigint; poolCapWei: bigint }>;
-  readonly accountExists: (address: Address) => Promise<boolean>;
-  /** Funder sends 1 wei so the account exists in state (otherwise the node answers errcode 80004). */
-  readonly activate: (address: Address) => Promise<Hex>;
-  /** Owner reserves a quota for the address with setAccount. */
-  readonly setQuota: (address: Address, txLimit: number, budgetWei: bigint) => Promise<Hex>;
-  readonly nonceOf: (address: Address) => Promise<bigint>;
-  readonly issueVoucher: (
-    sender: Address,
-    target: Address,
-    selector: Hex,
-    nonce: bigint,
-    expiry: bigint,
-  ) => Promise<Hex>;
-  readonly simulate: (fields: SponsoredTxFields, sender: Address) => Promise<{ accepted: boolean; detail: string }>;
-  readonly broadcast: (
-    raw: Hex,
-  ) => Promise<
-    { admitted: true; hash: Hex; status: 'success' | 'reverted'; block: bigint } | { admitted: false; error: string }
-  >;
-  readonly report: (hash: Hex) => Promise<Attribution>;
-  readonly now: () => number;
-}
-
-/** The call a wallet may send, prepared by the server. `extra` is returned to the page as is. */
-export interface PreparedCall {
-  readonly to: Address;
-  readonly data: Hex;
-  readonly extra?: Record<string, unknown>;
-}
-
-/** Builds the call for one wallet from the request body; throws a ClientError when the body is wrong. */
-export type CallPreparer = (sender: Address, body: unknown) => Promise<PreparedCall>;
-
-export interface DemoConfig {
-  readonly chainId: number;
-  readonly sponsor: Address;
-  readonly explorer: string;
-  readonly disabled: boolean;
-  readonly minHeadroomWei: bigint;
-  readonly quota: { readonly txLimit: number; readonly budgetWei: bigint };
-  readonly gasLimit: bigint;
-  readonly maxFeePerGas: bigint;
-  readonly voucherTtlSeconds: number;
-  /** Shown to the page by /api/config, e.g. the demo counter and the session forwarder. */
-  readonly publicInfo: Record<string, unknown>;
-}
-
-export interface ApiRequest {
-  readonly method: string;
-  readonly path: string;
-  readonly query: URLSearchParams;
-  readonly body: unknown;
-  /** The client's address as far as the trusted proxies vouch for it (see settings.clientAddress). */
-  readonly client: string;
-}
-
-export interface ApiResponse {
-  readonly status: number;
-  readonly body: { readonly ok: true; readonly data: unknown } | { readonly ok: false; readonly error: string };
-}
-
-/** An error whose message is safe to show to the user. */
-export class ClientError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-type Stage =
-  | { readonly step: 'activated' }
-  | { readonly step: 'vouchered'; readonly call: PreparedCall; readonly payerData: Hex }
-  | { readonly step: 'sent'; readonly hash: Hex };
 
 const MAX_RAW_HEX_CHARS = 8_192;
 const AVAILABILITY_CACHE_MS = 15_000;
+const REPORT_CACHE_MS = 60_000;
+const SENT_KEEP_MS = 60 * 60_000;
+const MAX_QUEUED_WRITES = 8;
 
 export const DISABLED_MESSAGE = 'The demo is paused by its operator. Please try again later.';
 export const LOW_VAULT_MESSAGE =
   'The sponsor’s gas vault is running low, so the demo is not taking new transactions right now. Please try again later.';
 export const WITHDRAWAL_MESSAGE = 'The sponsor’s gas vault is being withdrawn, so the demo is paused.';
+export const POOL_FULL_MESSAGE = 'The sponsor has no quota left for new wallets right now. Please try again later.';
+export const PROTECTED_MESSAGE = 'This demo only activates new wallets made for it.';
+export const HAS_QUOTA_MESSAGE = 'This wallet already has a quota. The demo only activates new wallets.';
+export const BUSY_MESSAGE = 'The demo is busy. Please try again in a moment.';
 
 const ok = (data: unknown): ApiResponse => ({ status: 200, body: { ok: true, data } });
+const keyOf = (a: Address): string => a.toLowerCase();
+const isFresh = (q: QuotaState): boolean =>
+  q.txLimit === 0 && q.txUsed === 0 && q.budgetWei === 0n && q.spentWei === 0n && q.lastSponsoredAt === 0;
 
 export function bodyField(body: unknown, name: string): unknown {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
@@ -118,10 +77,10 @@ export function addressField(body: unknown, name: string): Address {
   return getAddress(value);
 }
 
-function rawFrom(body: unknown): Hex {
-  const value = bodyField(body, 'raw');
-  if (typeof value !== 'string' || !isHex(value) || value.length > MAX_RAW_HEX_CHARS) {
-    throw new ClientError(400, '`raw` must be a signed 0x53 transaction in hex.');
+function hexField(body: unknown, name: string, maxChars: number): Hex {
+  const value = bodyField(body, name);
+  if (typeof value !== 'string' || !isHex(value) || value.length > maxChars) {
+    throw new ClientError(400, `\`${name}\` must be hex.`);
   }
   return value;
 }
@@ -136,14 +95,18 @@ const fieldsJson = (f: SponsoredTxFields): Record<string, unknown> => ({
   value: `${f.value}`,
 });
 
-export function createApi(
-  cfg: DemoConfig,
-  chain: ChainDeps,
-  limits: Limits,
-  preparers: Readonly<Record<string, CallPreparer>>,
-) {
-  const stages = new Map<Address, Stage>();
-  const sentHashes = new Set<string>();
+export interface ApiOptions {
+  /** Session mode, when the deployment has a forwarder (v2 only). */
+  readonly session?: SessionSetup;
+}
+
+export function createApi(cfg: DemoConfig, chain: ChainDeps, limits: Limits, opts: ApiOptions = {}) {
+  const stages = new Map<string, Stage>();
+  const sentAt = new Map<string, number>();
+  const reports = new Map<string, { at: number; answer: Promise<ApiResponse> }>();
+  const serial = createSerialLock(MAX_QUEUED_WRITES);
+  const modes = new Map<string, Mode>([['plain', 'plain']]);
+  if (opts.session) modes.set('session', 'session');
   let cached: { at: number; reason: string | null } | undefined;
 
   /** Why the demo cannot take new requests now, or null. Vault reads are cached for 15 s. */
@@ -172,60 +135,122 @@ export function createApi(
     return ok({
       chainId: cfg.chainId,
       sponsor: cfg.sponsor,
+      counter: cfg.counter,
+      policy: cfg.policy,
       explorer: cfg.explorer,
       available: reason === null,
       unavailableReason: reason,
-      modes: Object.keys(preparers),
+      modes: [...modes.keys()],
+      quota: { txLimit: cfg.quota.txLimit, budgetWei: `${cfg.quota.budgetWei}` },
       ...cfg.publicInfo,
     });
   }
 
-  async function activate(body: unknown, client: string): Promise<ApiResponse> {
-    const address = addressField(body, 'address');
-    await requireAvailable(true);
-    const pool = await chain.pool();
-    if (pool.totalAllocatedWei + cfg.quota.budgetWei > pool.poolCapWei) {
-      throw new ClientError(503, 'The sponsor has no unreserved quota left for new wallets.');
-    }
-    const verdict = limits.takeActivation(address, client);
-    if (!verdict.ok) throw new ClientError(429, verdict.reason);
-    let activationTx: Hex | null = null;
-    try {
-      if (!(await chain.accountExists(address))) activationTx = await chain.activate(address);
-    } catch (err) {
-      limits.releaseActivation(address);
-      throw err;
-    }
-    const quotaTx = await chain.setQuota(address, cfg.quota.txLimit, cfg.quota.budgetWei);
-    stages.set(address, { step: 'activated' });
-    return ok({
-      address,
-      existedBefore: activationTx === null,
-      activationTx,
-      quotaTx,
-      quota: { txLimit: cfg.quota.txLimit, budgetWei: `${cfg.quota.budgetWei}` },
-    });
+  function modeOf(body: unknown): Mode {
+    const raw = bodyField(body, 'mode') ?? 'plain';
+    const mode = typeof raw === 'string' ? modes.get(raw) : undefined;
+    if (!mode) throw new ClientError(400, `\`mode\` must be one of: ${[...modes.keys()].join(', ')}.`);
+    return mode;
   }
 
-  async function voucher(body: unknown): Promise<ApiResponse> {
-    const address = addressField(body, 'address');
-    const mode = bodyField(body, 'mode') ?? 'plain';
-    const prepare = typeof mode === 'string' ? preparers[mode] : undefined;
-    if (!prepare) throw new ClientError(400, `\`mode\` must be one of: ${Object.keys(preparers).join(', ')}.`);
-    const stage = stages.get(address);
+  async function requireProof(body: unknown, holder: Address, sender: Address): Promise<void> {
+    const issuedAt = bodyField(body, 'issuedAt');
+    if (typeof issuedAt !== 'number' || !Number.isSafeInteger(issuedAt)) {
+      throw new ClientError(400, '`issuedAt` must be the signing time in Unix seconds.');
+    }
+    const signature = hexField(body, 'proof', 300);
+    const request = { holder, sender, chainId: cfg.chainId, issuedAt };
+    if (!(await verifyActivation(request, signature, Math.floor(chain.now() / 1000)))) {
+      throw new ClientError(401, 'The activation request is not signed by this wallet, or it is too old.');
+    }
+  }
+
+  /** Runs inside the write queue, so the pool and quota checks see the state the writes will change. */
+  async function activateNow(holder: Address, sender: Address): Promise<{ activationTx: Hex | null; quotaTx: Hex }> {
+    await requireAvailable(true);
+    const pool = await chain.pool();
+    const managerFull = pool.managerLeftWei !== undefined && pool.managerLeftWei < cfg.quota.budgetWei;
+    if (managerFull || pool.totalAllocatedWei + cfg.quota.budgetWei > pool.poolCapWei) {
+      throw new ClientError(503, POOL_FULL_MESSAGE);
+    }
+    if (!isFresh(await chain.quotaOf(holder))) throw new ClientError(409, HAS_QUOTA_MESSAGE);
+    const activationTx = (await chain.accountExists(sender)) ? null : await chain.activate(sender);
+    const quotaTx = await chain.grantQuota(holder);
+    return { activationTx, quotaTx };
+  }
+
+  async function activate(body: unknown, client: string): Promise<ApiResponse> {
+    const mode = modeOf(body);
+    const sender = addressField(body, 'address');
+    const holder = mode === 'session' ? addressField(body, 'account') : sender;
+    if (mode === 'session' && holder === sender) {
+      throw new ClientError(400, 'The main wallet and the session key must be different keys.');
+    }
+    if (cfg.protectedAddresses.has(keyOf(holder)) || cfg.protectedAddresses.has(keyOf(sender))) {
+      throw new ClientError(403, PROTECTED_MESSAGE);
+    }
+    if (stages.has(keyOf(sender))) throw new ClientError(409, 'This key was already activated. Start over.');
+    await requireProof(body, holder, sender);
+    const verdict = limits.takeActivation(holder, client);
+    if (!verdict.ok) throw new ClientError(429, verdict.reason);
+    try {
+      const txs = await serial(() => activateNow(holder, sender));
+      stages.set(keyOf(sender), { mode, holder, sender, createdAt: chain.now(), step: 'activated' });
+      return ok({
+        address: sender,
+        account: holder,
+        existedBefore: txs.activationTx === null,
+        ...txs,
+        quota: {
+          txLimit: cfg.quota.txLimit,
+          budgetWei: `${cfg.quota.budgetWei}`,
+        },
+      });
+    } catch (err) {
+      limits.releaseActivation(holder);
+      throw err;
+    }
+  }
+
+  function stageOf(sender: Address): Stage {
+    const stage = stages.get(keyOf(sender));
     if (!stage) throw new ClientError(409, 'Activate this wallet first.');
     if (stage.step === 'sent') throw new ClientError(409, 'This wallet has already sent its sponsored transaction.');
-    await requireAvailable(true);
-    const call = await prepare(address, body);
-    const verdict = limits.takeVoucher(address, cfg.gasLimit * cfg.maxFeePerGas);
-    if (!verdict.ok) throw new ClientError(429, verdict.reason);
+    return stage;
+  }
 
-    const voucherNonce = BigInt(chain.now());
-    const expiry = BigInt(Math.floor(chain.now() / 1000) + cfg.voucherTtlSeconds);
-    const payerData = await chain.issueVoucher(address, call.to, selectorOf(call.data), voucherNonce, expiry);
+  function grant(body: unknown): ApiResponse {
+    if (!opts.session) throw new ClientError(404, 'Session mode is not available on this server.');
+    const sender = addressField(body, 'address');
+    const stage = stageOf(sender);
+    if (stage.mode !== 'session') throw new ClientError(409, 'This wallet was activated without a session key.');
+    if (stage.step === 'vouchered') throw new ClientError(409, 'This session key already holds a voucher.');
+    const g = makeGrant(cfg, stage.holder, sender, opts.session, chain.now());
+    stages.set(keyOf(sender), { ...stage, step: 'granted', grant: g });
+    return ok({ typedData: grantJson(g, opts.session, cfg.chainId) });
+  }
+
+  async function prepare(stage: Stage, body: unknown): Promise<PreparedCall> {
+    if (stage.mode === 'plain') return { to: cfg.counter, data: pingCall() };
+    if (!opts.session || !stage.grant) throw new ClientError(409, 'Ask for a grant first.');
+    return sessionCall(stage.grant, hexField(body, 'signature', 300), opts.session, cfg.chainId);
+  }
+
+  async function buildFields(sender: Address, call: PreparedCall, nowMs: number) {
+    const nonce = BigInt(nowMs);
+    const expiry = BigInt(Math.floor(nowMs / 1000) + cfg.voucherTtlSeconds);
+    const payerData = await chain.issueVoucher({
+      sender,
+      target: call.to,
+      data: call.data,
+      gasLimit: cfg.gasLimit,
+      maxFeePerGas: cfg.maxFeePerGas,
+      nonce,
+      expiry,
+    });
     const fields: SponsoredTxFields = {
       chainId: BigInt(cfg.chainId),
-      nonce: await chain.nonceOf(address),
+      nonce: await chain.nonceOf(sender),
       maxPriorityFeePerGas: 0n,
       maxFeePerGas: cfg.maxFeePerGas,
       gasLimit: cfg.gasLimit,
@@ -236,51 +261,77 @@ export function createApi(
       payer: cfg.sponsor,
       payerData,
     };
-    const willPay = await chain.simulate(fields, address);
-    if (!willPay.accepted) throw new ClientError(409, `The sponsor would refuse this request: ${willPay.detail}.`);
-    stages.set(address, { step: 'vouchered', call, payerData });
-    return ok({
-      voucher: { nonce: `${voucherNonce}`, expiry: `${expiry}`, bytes: (payerData.length - 2) / 2 },
-      fields: fieldsJson(fields),
-      willPay: willPay.detail,
-      ...(call.extra ?? {}),
-    });
+    return { fields, nonce, expiry };
+  }
+
+  async function voucher(body: unknown): Promise<ApiResponse> {
+    const sender = addressField(body, 'address');
+    const stage = stageOf(sender);
+    if (stage.step === 'vouchered') {
+      throw new ClientError(409, 'This wallet already holds an unused voucher. Send it, or wait until it expires.');
+    }
+    const call = await prepare(stage, body);
+    await requireAvailable(true);
+    const nowMs = chain.now();
+    const reservedWei = cfg.gasLimit * cfg.maxFeePerGas;
+    const verdict = limits.takeVoucher(sender, reservedWei);
+    if (!verdict.ok) throw new ClientError(429, verdict.reason);
+    try {
+      const { fields, nonce, expiry } = await buildFields(sender, call, nowMs);
+      const willPay = await chain.simulate(fields, sender);
+      if (!willPay.accepted) throw new ClientError(409, `The sponsor would refuse this request: ${willPay.detail}.`);
+      stages.set(keyOf(sender), {
+        ...stage,
+        step: 'vouchered',
+        call,
+        payerData: fields.payerData,
+        voucherExpiresAt: Number(expiry) * 1000,
+        reservedWei,
+        reservedAt: nowMs,
+      });
+      return ok({
+        voucher: { nonce: `${nonce}`, expiry: `${expiry}`, bytes: (fields.payerData.length - 2) / 2 },
+        fields: fieldsJson(fields),
+        willPay: willPay.detail,
+      });
+    } catch (err) {
+      limits.releaseVoucher(reservedWei, nowMs);
+      throw err;
+    }
   }
 
   async function send(body: unknown): Promise<ApiResponse> {
-    const raw = rawFrom(body);
+    const raw = hexField(body, 'raw', MAX_RAW_HEX_CHARS);
     let tx: Awaited<ReturnType<typeof decodeSponsoredTx>>;
     try {
       tx = await decodeSponsoredTx(raw);
     } catch {
       throw new ClientError(400, 'That is not a valid signed 0x53 transaction.');
     }
-    const stage = stages.get(tx.sender);
-    if (!stage || stage.step !== 'vouchered') throw new ClientError(409, 'Ask for a voucher for this wallet first.');
+    const stage = stages.get(keyOf(tx.sender));
+    if (!stage || stage.step !== 'vouchered' || !stage.call || !stage.payerData) {
+      throw new ClientError(409, 'Ask for a voucher for this wallet first.');
+    }
     const expected =
       tx.chainId === BigInt(cfg.chainId) &&
       tx.payer === cfg.sponsor &&
       tx.to === stage.call.to &&
       tx.data.toLowerCase() === stage.call.data.toLowerCase() &&
       tx.value === 0n &&
-      tx.gasLimit <= cfg.gasLimit &&
-      tx.maxFeePerGas <= cfg.maxFeePerGas &&
+      tx.gasLimit === cfg.gasLimit &&
+      tx.maxFeePerGas === cfg.maxFeePerGas &&
       tx.payerData.toLowerCase() === stage.payerData.toLowerCase();
     if (!expected) throw new ClientError(400, 'This server relays only the call it prepared, with its voucher.');
     await requireAvailable(false);
-    const result = await chain.broadcast(raw);
+    const result = await serial(() => chain.broadcast(raw));
     if (!result.admitted) throw new ClientError(502, `The node refused the transaction: ${result.error}`);
-    stages.set(tx.sender, { step: 'sent', hash: result.hash });
-    sentHashes.add(result.hash.toLowerCase());
+    stages.set(keyOf(tx.sender), { ...stage, step: 'sent', hash: result.hash });
+    sentAt.set(result.hash.toLowerCase(), chain.now());
     return ok({ hash: result.hash, status: result.status, block: `${result.block}` });
   }
 
-  async function report(query: URLSearchParams): Promise<ApiResponse> {
-    const hash = query.get('hash') ?? '';
-    if (!/^0x[0-9a-fA-F]{64}$/.test(hash) || !sentHashes.has(hash.toLowerCase())) {
-      throw new ClientError(404, 'This server reports only on transactions it sent.');
-    }
-    const a = await chain.report(hash as Hex);
+  async function fetchReport(hash: Hex): Promise<ApiResponse> {
+    const a = await chain.report(hash);
     return ok({
       hash: a.hash,
       block: a.block,
@@ -300,18 +351,79 @@ export function createApi(
     });
   }
 
-  return async function handle(req: ApiRequest): Promise<ApiResponse> {
+  /** One report per hash per minute; everyone asking within that minute gets the same answer. */
+  function report(query: URLSearchParams): Promise<ApiResponse> {
+    const hash = query.get('hash') ?? '';
+    const k = hash.toLowerCase();
+    if (!/^0x[0-9a-f]{64}$/.test(k) || !sentAt.has(k)) {
+      throw new ClientError(404, 'This server reports only on transactions it sent.');
+    }
+    const t = chain.now();
+    const hit = reports.get(k);
+    if (hit && t - hit.at < REPORT_CACHE_MS) return hit.answer;
+    const answer = fetchReport(hash as Hex);
+    reports.set(k, { at: t, answer });
+    answer.catch(() => reports.delete(k));
+    return answer;
+  }
+
+  async function expire(k: string, s: Stage): Promise<void> {
+    stages.delete(k);
+    if (s.reservedWei !== undefined && s.reservedAt !== undefined && s.step === 'vouchered') {
+      limits.releaseVoucher(s.reservedWei, s.reservedAt);
+    }
+    try {
+      await serial(() => chain.expireQuota(s.holder));
+    } catch (err) {
+      console.error(`demo sweep: could not expire ${s.holder}: ${errorText(err)}`);
+    }
+  }
+
+  /** Releases what expired: unsent vouchers' budget, then quotas of wallets that never sent. */
+  async function sweep(): Promise<void> {
+    const t = chain.now();
+    for (const [k, s] of [...stages]) {
+      if (s.step === 'sent') {
+        if (t - s.createdAt > SENT_KEEP_MS && s.hash) {
+          stages.delete(k);
+          sentAt.delete(s.hash.toLowerCase());
+          reports.delete(s.hash.toLowerCase());
+        }
+      } else if (t - s.createdAt > cfg.activationTtlSeconds * 1000) {
+        await expire(k, s);
+      } else if (s.step === 'vouchered' && (s.voucherExpiresAt ?? 0) < t) {
+        if (s.reservedWei !== undefined && s.reservedAt !== undefined)
+          limits.releaseVoucher(s.reservedWei, s.reservedAt);
+        stages.set(k, { mode: s.mode, holder: s.holder, sender: s.sender, createdAt: s.createdAt, step: 'activated' });
+      }
+    }
+  }
+
+  /** Quotas this demo gave before a restart and that were never used: expire them now. */
+  async function recover(holders: readonly Address[]): Promise<void> {
+    for (const holder of holders) {
+      const q = await chain.quotaOf(holder);
+      if (q.txUsed === 0 && q.budgetWei > 0n)
+        await expire(keyOf(holder), { mode: 'plain', holder, sender: holder, createdAt: 0, step: 'activated' });
+    }
+  }
+
+  async function handle(req: ApiRequest): Promise<ApiResponse> {
     try {
       if (req.method === 'GET' && req.path === '/api/config') return await config();
       if (req.method === 'POST' && req.path === '/api/activate') return await activate(req.body, req.client);
+      if (req.method === 'POST' && req.path === '/api/grant') return grant(req.body);
       if (req.method === 'POST' && req.path === '/api/voucher') return await voucher(req.body);
       if (req.method === 'POST' && req.path === '/api/send') return await send(req.body);
       if (req.method === 'GET' && req.path === '/api/report') return await report(req.query);
       return { status: 404, body: { ok: false, error: 'Not found.' } };
     } catch (err) {
       if (err instanceof ClientError) return { status: err.status, body: { ok: false, error: err.message } };
-      console.error(`demo api ${req.method} ${req.path}: ${err instanceof Error ? err.message : String(err)}`);
+      if (err instanceof BusyError) return { status: 503, body: { ok: false, error: BUSY_MESSAGE } };
+      console.error(`demo api ${req.method} ${req.path}: ${errorText(err)}`);
       return { status: 500, body: { ok: false, error: 'Something went wrong on the server. Please try again.' } };
     }
-  };
+  }
+
+  return { handle, sweep, recover };
 }

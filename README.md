@@ -204,18 +204,49 @@ pnpm hooks:install    # runs the secret check before every git push
 
 ## Web demo: a new wallet, no gas, one transaction
 
-`pnpm demo` serves a small page at http://localhost:8788. It shows a brand-new user doing a sponsored action and who paid for it:
+`pnpm demo` serves a small page at http://localhost:8788. It shows a brand-new user doing a sponsored action and who paid for it. It runs on QuotaGuardSponsorV2 (below); `DEMO_POLICY=v1` runs it on the submitted contract, on localhost only.
 
-1. The page makes a new wallet in the browser. Its key stays in `sessionStorage` and is never sent to the server.
+1. The page makes a new wallet in the browser. Its key stays in `sessionStorage` and is never sent to the server. The wallet signs a short message to prove the key is its own.
 2. The server activates the wallet with 1 wei from `DEMO_FUNDER`, a separate low-balance key, so it exists in state (otherwise the node answers `errcode: 80004`).
-3. The server's owner key reserves a small quota for the wallet (`setAccount`: 1 transaction, 0.00025 PHRS), the same way A and B got theirs at deployment.
-4. The voucher issuer signs a single-use voucher for `ping(1)`, valid for 10 minutes. The server prepares the exact call and simulates `willPay`.
-5. The page signs the `0x53` with the CLI's own encoder (`cli/lib/tx53.ts`, bundled for the browser) and sends it through the server. The server relays only the call it prepared, with its voucher.
+3. The quota manager gives the wallet the demo quota (1 transaction, 0.00025 PHRS). It can do that only for an account that never had a quota.
+4. The voucher issuer signs a single-use voucher for this exact call, gas limit and fee, valid for 10 minutes. The server simulates `willPay` first.
+5. The page signs the `0x53` with the CLI's own encoder (`cli/lib/tx53.ts`, bundled for the browser) and sends it through the server, which relays only the call it prepared.
 6. The page shows the fee report from `cli/lib/attribution.ts`: the wallet paid 0, the vault paid gasUsed × 1 gwei, and the vault's drop matches the block's sponsored fees, with explorer links.
 
-To run it, set `DEMO_FUNDER_PRIVATE_KEY` (`pnpm gasless keys` creates it; then `pnpm gasless fund --to DEMO_FUNDER --amount 0.002`), `SPONSOR_OWNER_PRIVATE_KEY` and `ISSUER_PRIVATE_KEY` in `.env`, then run `pnpm demo`. The server refuses to start without them.
+To run it, set `DEMO_FUNDER_PRIVATE_KEY`, `QUOTA_MANAGER_PRIVATE_KEY` and `ISSUER_PRIVATE_KEY` in `.env` (`pnpm gasless keys` creates missing ones; fund the first two with a little PHRS), then run `pnpm demo`. The server refuses to start without them, and a public server refuses to start if it also holds the owner key.
 
-The server caps activations (per wallet, per client, per minute and per hour) and vouchers (per wallet and per hour), and keeps a daily budget of sponsored fees. It stops taking new requests when the vault's headroom above the water level falls below `DEMO_MIN_HEADROOM_PHRS` (default 0.02), and when `DEMO_DISABLED=true`; the page then says so. `docs/deploy.md` lists every setting and how to host it.
+The server caps requests per client and in all before any route runs, activations (per wallet, per client, per minute and per hour) and vouchers (per wallet and per hour), and keeps a daily budget of sponsored fees. Unused vouchers give their budget back, and wallets that never send get their quota expired. It stops taking new requests when the vault's headroom above the water level falls below `DEMO_MIN_HEADROOM_PHRS` (default 0.02), and when `DEMO_DISABLED=true`; the page then says so. `docs/deploy.md` lists every setting, how to host it on Cloud Run and what each server key could do if it leaked.
+
+## Version 2: the fixes from the security review
+
+A review of the contract and the demo on 9 December 2026 found that the demo's owner key could cut or freeze anyone's quota through `setAccount`, that `renounceOwnership` would strand the vault, that a voucher bound only the selector, and that nothing on chain kept the pool cap within the vault's headroom. The submitted QuotaGuardSponsor stays as deployed. **QuotaGuardSponsorV2** (`src/v2/`) is a new contract with its own address:
+
+- **A quota manager role.** `activate(address)` gives a fixed quota to an account that never had one, from the manager's own sub-cap; `expireAccount` returns an unused one. The manager cannot change any other account, the policy or the vault, so a public server can hold it instead of the owner key.
+- **Vouchers bind the exact action:** the calldata hash, the gas limit and the max fee, not only the selector.
+- **The pool cap stays backed.** `setPoolCap` and `setVaultMaxGasPrice` refuse a cap above the vault's locked balance minus the water level, plus what was already reserved, read from the SponsorRegistry.
+- **`renounceOwnership` reverts.** Ownership moves only with the two-step transfer.
+- **Session keys** (next section).
+
+Every exploit the pentest wrote against v1 (`test/pentest/`) has a `test_defence_*` counterpart against v2 (`test/v2/`).
+
+| Contract            | Address                                                                                                                            |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| QuotaGuardSponsorV2 | [`0x71E064915E924a8220D73afB65C813acd46633aF`](https://atlantic.pharosscan.xyz/address/0x71E064915E924a8220D73afB65C813acd46633aF) |
+| SessionForwarder    | [`0xa3a17FD3CB11Ad6Aae7AE8FeD646d15C7E1eBB01`](https://atlantic.pharosscan.xyz/address/0xa3a17FD3CB11Ad6Aae7AE8FeD646d15C7E1eBB01) |
+| SessionCounter      | [`0x7B477B5A581e31281D0c32E14bB2169CD47c683A`](https://atlantic.pharosscan.xyz/address/0x7B477B5A581e31281D0c32E14bB2169CD47c683A) |
+
+The v2 vault is not funded yet: it needs the full 20 PHRS water level, which is the owner's call. Until then v2 sponsors nothing and the hosted demo says the vault is low.
+
+## Session keys, in plain words
+
+A session key lets an app act for your wallet for a short time, within limits you set once, without a wallet pop-up for every action and without gas.
+
+1. Your main wallet signs one **grant** (an EIP-712 message, so no transaction and no gas). It names a second key (the session key), the one contract and the functions it may call, an expiry, how many transactions it may send and the most it may spend on fees.
+2. The session key sends the transactions. Each one calls the **SessionForwarder**, which checks the grant: your signature, the expiry, the caps, the contract and the function, and that you have not revoked it. It then calls the contract with your address attached (ERC-2771), so the contract credits **your main wallet**, not the session key.
+3. The sponsor charges the gas to **your main wallet's quota**. A session key never gets a quota of its own.
+4. You can revoke one grant (`revoke(nonce)`) or every grant you signed before a point (`revokeBelow(nonce)`). A grant signed for another chain or another forwarder does not work here, and a used-up or expired grant cannot be replayed.
+
+In the demo, tick "Send through a session key". If your browser has a wallet extension, it is the main wallet: it signs the proof and the grant (no gas) and never sends a transaction. Otherwise the page makes a second new wallet to play that part.
 
 ## Watch the vault
 
@@ -223,7 +254,8 @@ The server caps activations (per wallet, per client, per minute and per hour) an
 
 - It warns when the headroom is below 10 % of W, or below `--warn-below <PHRS>`.
 - `--webhook https://…` (or `GASLESS_WEBHOOK_URL`) receives a JSON alert whenever the level changes.
-- `--top-up <PHRS> --max-total <PHRS>` lets the owner refill the vault with `fundVault` when it is below the threshold, never more than `--max-total` per run. `--dry-run` only says what it would do.
+- `--top-up <PHRS> --max-total <PHRS> --yes` lets the owner refill the vault with `fundVault` when it is below the threshold, never more than `--max-total` per run and `--max-daily` (default: the same, at most 25 PHRS) per UTC day. Each top-up is counted when it is broadcast and written to `.gasless/watch-topups.json`, so a timeout or a restart cannot lift the caps. `--dry-run` only says what it would do.
+- The webhook must be `https` and must resolve to a public address; `GASLESS_WEBHOOK_URL` wins over the flag.
 - `--once` runs one round and exits 0 (ok), 2 (below the threshold) or 3 (the node would refuse the vault), for cron or CI.
 
 ## How the boundary verification works
@@ -301,33 +333,34 @@ Each decision was made without asking, and the reason is recorded here.
 
 ## Tests
 
-- **Foundry: 57 tests.**
-  - 47 unit tests: every reason, owner-only functions, two-step ownership, vault flows against a mock registry that runs the three ERC-165 probes, the gas bound, and an application revert that still consumes quota.
-  - 6 fuzz tests: caps, allowlist, voucher binding, no consumption on another's behalf, bitmap exactness, pool cap.
-  - 3 invariants:
-    - usage ≤ allocation;
-    - quota moves only through the account's own accepted request;
-    - total reserved ≤ pool cap.
-  - 1 deterministic mixed sequence.
-  - 1 digest cross-check against the TypeScript signer.
-- **Node: 19 tests.**
-  - The `0x53` encoder against the proposal's test vector (sender digest, payer digest, hash, byte-exact re-encode), plus round-trips and malformed payloads.
-  - The ABI checked against the Foundry build, and `REASONS` against the Solidity enum.
-  - Voucher packing and the digest.
+- **Foundry: 149 tests** (`forge test`; 13 of them need a fork of Atlantic and are skipped without `ATLANTIC_FORK_URL`).
+  - v1, 57: 47 unit tests (every reason, owner-only functions, two-step ownership, vault flows against a mock registry that runs the three ERC-165 probes, the gas bound, an application revert that still consumes quota), 6 fuzz tests, 3 invariants (usage ≤ allocation; quota moves only through the account's own accepted request; total reserved ≤ pool cap), a fixed mixed sequence and a digest cross-check.
+  - Pentest, 43 (`test/pentest/`): forged, replayed and malleated vouchers, call-shape tricks, cooldown and budget edges, owner and vault flows, money invariants with an attacker EOA and contract, and 11 tests on a fork of the live deployment. The `test_exploit_*` cases document what v1 allows.
+  - v2 and session keys, 49 (`test/v2/`): a `test_defence_*` case for each v1 exploit (activation cannot touch an existing quota, the manager stops at its sub-cap, renounce reverts, vouchers bind calldata, gas and fee, the pool cap stays within the headroom, fuzzed so quota holders cannot sink the vault), the forwarder (replay, expiry, wrong selector or target, tx and fee caps, revocation per nonce and for all, a signature for another chain or forwarder, fuzzed signers and expiry), the policy charging the main account, digest cross-checks against viem, and 2 tests against the real registry on a fork.
+- **Node: 102 tests** (`pnpm test`): the `0x53` encoder against the proposal's test vector and canonical decoding, ABIs against the Foundry build, vouchers and grants, watch (thresholds, top-up caps across restarts, the ledger, webhook address checks), the secret check, RPC URL redaction, and the demo API (activation proofs, protected and already-funded addresses, queued checks, released reservations, expiry, report caching, session mode), limits and settings.
+
+To run the fork tests: `python3 -I test/pentest/atlantic_rpc_proxy.py https://atlantic.dplabs-internal.com 18646 /tmp/rpccache`, then `ATLANTIC_FORK_URL=http://127.0.0.1:18646 forge test`.
 
 ## Layout
 
 ```
-src/QuotaGuardSponsor.sol        the policy contract
+src/QuotaGuardSponsor.sol        the submitted policy contract (v1, unchanged)
+src/v2/QuotaGuardSponsorV2.sol   v2: quota manager, exact vouchers, backed pool cap, session charging
+src/session/                     SessionForwarder (grants), SessionCounter (ERC-2771 demo target)
 src/interfaces/                  ISponsor (PaymentContext), ISponsorRegistry
 src/demo/GaslessCounter.sol      demo target: ping (allowlisted), pong (not)
-test/                            unit, fuzz, invariant, digest cross-check, mock registry
+test/                            v1 unit, fuzz, invariant, digest cross-check, mock registry
+test/pentest/                    attack suites and the fork proxy
+test/v2/                         v2 defences, session keys, digests, fork
 cli/index.ts                     pnpm gasless <command>
-cli/commands/                    keys, status, fund, deploy, vault, preflight/send/report, warmup, verify
+cli/commands/                    keys, status, fund, deploy, deploy-v2, vault, v2-vault, preflight/send/report,
+                                 warmup, verify, watch
+cli/lib/v2.ts                    v2 and session ABIs, v2 vouchers, grants
+demo/                            pnpm demo: server, API, page (docs/deploy.md for hosting)
 cli/lib/tx53.ts                  0x53 encode/sign/decode (+ tests)
 cli/lib/send.ts                  preflight, willPay simulation, broadcast, vault state
 cli/lib/attribution.ts           fee attribution from balances and vault settlement
-cli/check-secrets.ts             pre-push secret check
+cli/check-secrets.ts             secret check (fails closed; the pre-push hook runs it)
 evidence/                        warmup.json, verify.json from the live runs
 deployments/atlantic.json        addresses, configuration and transaction hashes
 ```

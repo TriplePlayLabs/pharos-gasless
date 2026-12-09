@@ -1,0 +1,21 @@
+# Never send keys, local state or build output to the Docker build.
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.log
+.git
+.githooks
+.gasless
+.scratch
+.ragx
+node_modules
+out
+cache
+lib
+src
+test
+evidence
+**/*.test.ts

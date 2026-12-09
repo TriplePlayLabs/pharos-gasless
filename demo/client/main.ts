@@ -1,101 +1,58 @@
 /// <reference lib="dom" />
-// Browser side of the demo. The burner key is made here, kept in sessionStorage and never sent anywhere:
-// the server only ever sees the burner's address and the 0x53 transaction signed with it.
-import { formatEther, getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
-import { generatePrivateKey, privateKeyToAddress } from 'viem/accounts';
+// Browser side of the demo. Keys are made here, kept in sessionStorage and never sent anywhere: the server
+// sees addresses, signatures over messages it can check, and the 0x53 transaction signed here.
+// Plain mode: one new wallet proves it holds its key, gets a quota and sends ping(1) through the sponsor.
+// Session mode: a main wallet (the browser's extension, or a second new wallet) signs a limited grant once;
+// a session key sends forwarder.execute(...) and the sponsor charges the main wallet's quota.
+import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
 
 import { signSponsoredTx, type SponsoredTxFields } from '../../cli/lib/tx53.ts';
+import { activationMessage } from '../lib/proof.ts';
+import { announce, api, el, link, phrs, setStep, short, showReport, type Report, type StepId } from './ui.ts';
+import { burnerSigner, extensionSigner, hasExtension, storedKey, type Signer, type TypedData } from './wallet.ts';
 
-const STORAGE_KEY = 'gasless-demo-burner';
-type StepId = 'wallet' | 'activate' | 'quota' | 'voucher' | 'sign' | 'mine';
-type StepState = 'waiting' | 'working' | 'done' | 'failed';
-const STATE_TEXT: Record<StepState, string> = {
-  waiting: 'Waiting',
-  working: 'Working…',
-  done: 'Done',
-  failed: 'Failed',
-};
+const SENDER_STORAGE = 'gasless-demo-burner';
+const MAIN_STORAGE = 'gasless-demo-main';
 
 interface Config {
   readonly chainId: number;
   readonly sponsor: Address;
   readonly counter: Address;
+  readonly forwarder?: Address;
+  readonly sessionCounter?: Address;
+  readonly policy: string;
   readonly explorer: string;
   readonly available: boolean;
   readonly unavailableReason: string | null;
   readonly modes: readonly string[];
 }
 
-function el(id: string): HTMLElement {
-  const node = document.getElementById(id);
-  if (!node) throw new Error(`missing #${id}`);
-  return node;
+interface Flow {
+  readonly cfg: Config;
+  readonly mode: 'plain' | 'session';
+  readonly senderKey: Hex;
+  readonly sender: Signer;
+  readonly holder: Signer;
 }
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const json = (await res.json().catch(() => null)) as { ok: boolean; data?: T; error?: string } | null;
-  if (!json?.ok) throw new Error(json?.error ?? `The server answered HTTP ${res.status}.`);
-  return json.data as T;
-}
-
-function burnerKey(): Hex {
-  const stored = sessionStorage.getItem(STORAGE_KEY);
-  if (stored && isHex(stored) && stored.length === 66) return stored;
-  const key = generatePrivateKey();
-  sessionStorage.setItem(STORAGE_KEY, key);
-  return key;
-}
-
-function link(href: string, text: string): HTMLAnchorElement {
-  const a = document.createElement('a');
-  a.href = href;
-  a.textContent = text;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  return a;
-}
-
-function setStep(id: StepId, state: StepState, ...detail: (string | Node)[]): void {
-  const li = el(`step-${id}`);
-  li.dataset.state = state;
-  const status = li.querySelector('.state');
-  if (status) status.textContent = STATE_TEXT[state];
-  const box = li.querySelector('.detail');
-  if (box && detail.length > 0) box.replaceChildren(...detail);
-}
-
-function announce(text: string): void {
-  el('status').textContent = text;
-}
-
-const short = (hex: string): string => `${hex.slice(0, 10)}…${hex.slice(-6)}`;
-const phrs = (wei: string | bigint): string => `${formatEther(BigInt(wei))} PHRS`;
-
-function fieldsFrom(json: Record<string, unknown>, cfg: Config): SponsoredTxFields {
+function fieldsFrom(json: Record<string, unknown>, flow: Flow): SponsoredTxFields {
   const str = (k: string): string => {
     const v = json[k];
     if (typeof v !== 'string') throw new Error(`The server sent no ${k}.`);
     return v;
   };
-  const to = str('to');
-  const payer = str('payer');
-  const data = str('data');
-  const payerData = str('payerData');
+  const [to, payer, data, payerData] = [str('to'), str('payer'), str('data'), str('payerData')];
   if (!isAddress(to) || !isAddress(payer) || !isHex(data) || !isHex(payerData)) {
     throw new Error('The server sent malformed transaction fields.');
   }
-  // Sign only what the page expects: the demo counter, paid by the sponsor, on this chain, with no value.
-  if (getAddress(to) !== cfg.counter || getAddress(payer) !== cfg.sponsor || BigInt(str('value')) !== 0n) {
+  // Sign only what the page expects: the demo call, paid by the sponsor, on this chain, with no value.
+  const target = flow.mode === 'session' ? flow.cfg.forwarder : flow.cfg.counter;
+  if (getAddress(to) !== target || getAddress(payer) !== flow.cfg.sponsor || BigInt(str('value')) !== 0n) {
     throw new Error('The server asked to sign something other than the demo call.');
   }
-  if (BigInt(str('chainId')) !== BigInt(cfg.chainId)) throw new Error('The server named the wrong chain.');
+  if (BigInt(str('chainId')) !== BigInt(flow.cfg.chainId)) throw new Error('The server named the wrong chain.');
   return {
-    chainId: BigInt(cfg.chainId),
+    chainId: BigInt(flow.cfg.chainId),
     nonce: BigInt(str('nonce')),
     maxPriorityFeePerGas: BigInt(str('maxPriorityFeePerGas')),
     maxFeePerGas: BigInt(str('maxFeePerGas')),
@@ -109,113 +66,104 @@ function fieldsFrom(json: Record<string, unknown>, cfg: Config): SponsoredTxFiel
   };
 }
 
-interface Report {
-  readonly hash: Hex;
-  readonly block: string;
-  readonly status: string;
-  readonly gasUsed: string;
-  readonly senderBalanceBefore: string;
-  readonly senderBalanceAfter: string;
-  readonly senderPaidWei: string;
-  readonly vaultPaidWei: string;
-  readonly vaultBefore: string | null;
-  readonly vaultAfter: string | null;
-  readonly settlementMatches: boolean;
-  readonly paidBy: string;
+/** The grant must name this main wallet, this session key, the demo counter and one transaction. */
+function checkGrant(td: TypedData, flow: Flow): void {
+  const m = td.message;
+  const same = (a: unknown, b: Address | undefined): boolean =>
+    typeof a === 'string' && isAddress(a) && b !== undefined && getAddress(a) === b;
+  const ok =
+    same(m.account, flow.holder.address) &&
+    same(m.sessionKey, flow.sender.address) &&
+    same(m.target, flow.cfg.sessionCounter) &&
+    same(td.domain.verifyingContract, flow.cfg.forwarder) &&
+    Number(td.domain.chainId) === flow.cfg.chainId &&
+    Number(m.maxTxs) === 1;
+  if (!ok) throw new Error('The server offered a grant that is not the demo grant; nothing was signed.');
 }
 
-function row(label: string, ...value: (string | Node)[]): HTMLTableRowElement {
-  const tr = document.createElement('tr');
-  const th = document.createElement('th');
-  th.scope = 'row';
-  th.textContent = label;
-  const td = document.createElement('td');
-  td.append(...value);
-  tr.append(th, td);
-  return tr;
-}
-
-function showReport(r: Report, cfg: Config, burner: Address): void {
-  const who =
-    r.paidBy === 'payer vault'
-      ? 'The sponsor’s vault paid the gas. The new wallet paid nothing.'
-      : `Paid by: ${r.paidBy}.`;
-  el('report-summary').textContent = who;
-  el('report-rows').replaceChildren(
-    row('New wallet paid', phrs(r.senderPaidWei)),
-    row('New wallet balance', `${r.senderBalanceBefore} wei before, ${r.senderBalanceAfter} wei after`),
-    row('Vault paid', `${phrs(r.vaultPaidWei)} (${r.gasUsed} gas × 1 gwei)`),
-    row('Vault balance', `${phrs(r.vaultBefore ?? '0')} → ${phrs(r.vaultAfter ?? '0')}`),
-    row('Vault drop matches the block’s sponsored fees', r.settlementMatches ? 'Yes' : 'No'),
-    row('Transaction', link(`${cfg.explorer}/tx/${r.hash}`, short(r.hash))),
-    row('New wallet', link(`${cfg.explorer}/address/${burner}`, short(burner))),
-    row('Sponsor', link(`${cfg.explorer}/address/${cfg.sponsor}`, short(cfg.sponsor))),
+async function activate(flow: Flow): Promise<void> {
+  setStep('activate', 'working');
+  setStep('quota', 'working');
+  announce('Proving you hold the wallet, then activating it and reserving its quota…');
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const request = { holder: flow.holder.address, sender: flow.sender.address, chainId: flow.cfg.chainId, issuedAt };
+  const proof = await flow.holder.signMessage(activationMessage(request));
+  const act = await api<{ activationTx: Hex | null; quotaTx: Hex; quota: { txLimit: number; budgetWei: string } }>(
+    '/api/activate',
+    { mode: flow.mode, address: flow.sender.address, account: flow.holder.address, issuedAt, proof },
   );
-  el('report').hidden = false;
-  el('report-heading').focus();
+  setStep(
+    'activate',
+    'done',
+    ...(act.activationTx
+      ? ['The funder sent 1 wei, so the account exists. ', link(`${flow.cfg.explorer}/tx/${act.activationTx}`, 'View')]
+      : ['The account already existed.']),
+  );
+  setStep(
+    'quota',
+    'done',
+    `${act.quota.txLimit} transaction, ${phrs(act.quota.budgetWei)} reserved for ${short(flow.holder.address)}. `,
+    link(`${flow.cfg.explorer}/tx/${act.quotaTx}`, 'View'),
+  );
 }
 
-async function run(cfg: Config, key: Hex, burner: Address): Promise<void> {
+async function signGrant(flow: Flow): Promise<Hex> {
+  setStep('grant', 'working');
+  announce(flow.holder.kind === 'extension' ? 'Sign the grant in your wallet (no gas)…' : 'Signing the grant…');
+  const { typedData } = await api<{ typedData: TypedData }>('/api/grant', { address: flow.sender.address });
+  checkGrant(typedData, flow);
+  const signature = await flow.holder.signTypedData(typedData);
+  setStep('grant', 'done', `Session key ${short(flow.sender.address)} may call ping once, for 10 minutes.`);
+  return signature;
+}
+
+async function sendAndReport(flow: Flow, grantSignature: Hex | undefined, step: (s: StepId) => void): Promise<void> {
+  step('voucher');
+  setStep('voucher', 'working');
+  const v = await api<{ voucher: { expiry: string }; fields: Record<string, unknown> }>('/api/voucher', {
+    address: flow.sender.address,
+    ...(grantSignature ? { signature: grantSignature } : {}),
+  });
+  const fields = fieldsFrom(v.fields, flow);
+  const expires = new Date(Number(v.voucher.expiry) * 1000).toLocaleTimeString();
+  const scope = flow.cfg.policy === 'v1' ? 'for ping only' : 'for this exact call, gas limit and fee';
+  setStep('voucher', 'done', `Single-use, ${scope}; valid until ${expires}.`);
+
+  step('sign');
+  setStep('sign', 'working');
+  const signed = await signSponsoredTx(fields, flow.senderKey);
+  if (signed.sender !== flow.sender.address) throw new Error('The signature does not match the sending wallet.');
+  setStep(
+    'sign',
+    'done',
+    `Type 0x53, gas limit ${fields.gasLimit}, payer ${short(fields.payer)}. Hash ${short(signed.hash)}.`,
+  );
+
+  step('mine');
+  setStep('mine', 'working');
+  announce('Sending the transaction and waiting for its block…');
+  const sent = await api<{ hash: Hex; status: string; block: string }>('/api/send', { raw: signed.raw });
+  if (sent.hash.toLowerCase() !== signed.hash.toLowerCase()) throw new Error('The node returned a different hash.');
+  const explorerTx = link(`${flow.cfg.explorer}/tx/${sent.hash}`, 'View');
+  setStep('mine', sent.status === 'success' ? 'done' : 'failed', `Block ${sent.block}, ${sent.status}. `, explorerTx);
+
+  announce('Checking who paid…');
+  const report = await api<Report>(`/api/report?hash=${sent.hash}`);
+  showReport(report, flow.cfg.explorer, flow.cfg.sponsor, flow.sender.address, flow.holder.address);
+  announce('Done. The fee report is below.');
+}
+
+async function run(cfg: Config, senderKey: Hex, useSession: boolean): Promise<void> {
   let current: StepId = 'activate';
   try {
-    setStep('activate', 'working');
-    setStep('quota', 'working');
-    announce('Activating the new wallet and reserving its quota…');
-    const act = await api<{ activationTx: Hex | null; quotaTx: Hex; quota: { txLimit: number; budgetWei: string } }>(
-      '/api/activate',
-      { address: burner },
-    );
-    setStep(
-      'activate',
-      'done',
-      ...(act.activationTx
-        ? ['The funder sent 1 wei, so the account exists. ', link(`${cfg.explorer}/tx/${act.activationTx}`, 'View')]
-        : ['The account already existed.']),
-    );
-    current = 'quota';
-    setStep(
-      'quota',
-      'done',
-      `${act.quota.txLimit} transaction, ${phrs(act.quota.budgetWei)} reserved. `,
-      link(`${cfg.explorer}/tx/${act.quotaTx}`, 'View'),
-    );
-
-    current = 'voucher';
-    setStep('voucher', 'working');
-    const v = await api<{ voucher: { bytes: number; expiry: string }; fields: Record<string, unknown> }>(
-      '/api/voucher',
-      { address: burner, mode: 'plain' },
-    );
-    const fields = fieldsFrom(v.fields, cfg);
-    const expires = new Date(Number(v.voucher.expiry) * 1000).toLocaleTimeString();
-    setStep('voucher', 'done', `Single-use, for ping(1) only, valid until ${expires}.`);
-
-    current = 'sign';
-    setStep('sign', 'working');
-    const signed = await signSponsoredTx(fields, key);
-    if (signed.sender !== burner) throw new Error('The signature does not match the new wallet.');
-    setStep(
-      'sign',
-      'done',
-      `Type 0x53, gas limit ${fields.gasLimit}, payer ${short(fields.payer)}. Hash ${short(signed.hash)}.`,
-    );
-
-    current = 'mine';
-    setStep('mine', 'working');
-    announce('Sending the transaction and waiting for its block…');
-    const sent = await api<{ hash: Hex; status: string; block: string }>('/api/send', { raw: signed.raw });
-    if (sent.hash.toLowerCase() !== signed.hash.toLowerCase()) throw new Error('The node returned a different hash.');
-    setStep(
-      'mine',
-      sent.status === 'success' ? 'done' : 'failed',
-      `Block ${sent.block}, ${sent.status}. `,
-      link(`${cfg.explorer}/tx/${sent.hash}`, 'View'),
-    );
-
-    announce('Checking who paid…');
-    const report = await api<Report>(`/api/report?hash=${sent.hash}`);
-    showReport(report, cfg, burner);
-    announce('Done. The fee report is below.');
+    const sender = burnerSigner(senderKey);
+    let holder = sender;
+    if (useSession) holder = hasExtension() ? await extensionSigner() : burnerSigner(storedKey(MAIN_STORAGE));
+    const flow: Flow = { cfg, mode: useSession ? 'session' : 'plain', senderKey, sender, holder };
+    await activate(flow);
+    current = 'grant';
+    const signature = useSession ? await signGrant(flow) : undefined;
+    await sendAndReport(flow, signature, (s) => (current = s));
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     setStep(current, 'failed', message);
@@ -224,27 +172,37 @@ async function run(cfg: Config, key: Hex, burner: Address): Promise<void> {
   }
 }
 
+function showAvailability(cfg: Config, button: HTMLButtonElement): void {
+  if (cfg.available) {
+    button.disabled = false;
+    return;
+  }
+  const notice = el('availability');
+  notice.textContent = cfg.unavailableReason ?? 'The demo is not taking new transactions right now.';
+  notice.hidden = false;
+  announce('The demo is paused. Nothing will be sent.');
+}
+
 async function start(): Promise<void> {
   const cfg = await api<Config>('/api/config');
-  const key = burnerKey();
-  const burner = privateKeyToAddress(key);
-  el('burner').textContent = burner;
+  const senderKey = storedKey(SENDER_STORAGE);
+  el('burner').textContent = burnerSigner(senderKey).address;
   setStep('wallet', 'done', 'Made in this browser. Its key stays here; the server only sees the address.');
+  const sessionBox = el('use-session') as HTMLInputElement;
+  if (cfg.modes.includes('session')) el('session-options').hidden = false;
+  sessionBox.addEventListener('change', () => {
+    el('step-grant').hidden = !sessionBox.checked;
+  });
   const button = el('run') as HTMLButtonElement;
-  if (!cfg.available) {
-    const notice = el('availability');
-    notice.textContent = cfg.unavailableReason ?? 'The demo is not taking new transactions right now.';
-    notice.hidden = false;
-    announce('The demo is paused. Nothing will be sent.');
-  } else {
-    button.disabled = false;
-  }
+  showAvailability(cfg, button);
   button.addEventListener('click', () => {
     button.disabled = true;
-    void run(cfg, key, burner);
+    sessionBox.disabled = true;
+    void run(cfg, senderKey, sessionBox.checked);
   });
   el('reset').addEventListener('click', () => {
-    sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(SENDER_STORAGE);
+    sessionStorage.removeItem(MAIN_STORAGE);
     location.reload();
   });
 }

@@ -1,6 +1,6 @@
 // Caps for a public demo: activations per address, per minute and per hour; vouchers per address and per
 // hour; a daily budget of sponsored fees; and a lock so only one on-chain write runs at a time (the
-// funder's and owner's nonces must not collide). State is in memory: run one server instance.
+// funder's and manager's nonces must not collide). State is in memory: run one server instance.
 import type { Address } from 'viem';
 
 const MINUTE_MS = 60_000;
@@ -40,6 +40,8 @@ export interface Limits {
   readonly releaseActivation: (address: Address) => void;
   /** Checks and records a voucher, and reserves its worst-case fee against today's budget. */
   readonly takeVoucher: (address: Address, reservedWei: bigint) => LimitVerdict;
+  /** Gives back a voucher's reservation that was never used (refused, or expired unsent) today. */
+  readonly releaseVoucher: (reservedWei: bigint, reservedAt: number) => void;
   readonly budgetLeftWei: () => bigint;
 }
 
@@ -96,6 +98,11 @@ export function createLimits(s: LimitSettings, now: () => number): Limits {
       spentTodayWei += reservedWei;
       return allowed;
     },
+    releaseVoucher(reservedWei, reservedAt) {
+      rollDay();
+      if (Math.floor(reservedAt / DAY_MS) !== day) return;
+      spentTodayWei = spentTodayWei > reservedWei ? spentTodayWei - reservedWei : 0n;
+    },
     budgetLeftWei() {
       rollDay();
       return s.dailyBudgetWei - spentTodayWei;
@@ -103,11 +110,50 @@ export function createLimits(s: LimitSettings, now: () => number): Limits {
   };
 }
 
-/** Runs tasks one after another, in the order they were queued. */
-export function createSerialLock(): <T>(task: () => Promise<T>) => Promise<T> {
+export interface RequestLimitSettings {
+  readonly perClientPerMinute: number;
+  readonly globalPerMinute: number;
+  /** Most clients tracked at once; beyond it new clients are refused until windows empty. */
+  readonly maxClients: number;
+}
+
+/** Limits API requests per client and in all, checked before any route runs (so before any RPC read). */
+export function createRequestLimiter(s: RequestLimitSettings, now: () => number) {
+  const all = createWindow(s.globalPerMinute, MINUTE_MS, now);
+  const clients = new Map<string, ReturnType<typeof createWindow> & { last: number }>();
+  const prune = (): void => {
+    const t = now();
+    for (const [k, w] of clients) if (t - w.last >= MINUTE_MS) clients.delete(k);
+  };
+  return function take(client: string): LimitVerdict {
+    if (all.full()) return { ok: false, reason: 'The demo is busy. Please try again in a minute.' };
+    let mine = clients.get(client);
+    if (!mine) {
+      if (clients.size >= s.maxClients) prune();
+      if (clients.size >= s.maxClients) return { ok: false, reason: 'The demo is busy. Please try again in a minute.' };
+      mine = { ...createWindow(s.perClientPerMinute, MINUTE_MS, now), last: now() };
+      clients.set(client, mine);
+    }
+    if (mine.full()) return { ok: false, reason: 'Too many requests. Please wait a minute.' };
+    mine.record();
+    mine.last = now();
+    all.record();
+    return allowed;
+  };
+}
+
+export class BusyError extends Error {}
+
+/** Runs tasks one after another, in the order they were queued; refuses (BusyError) past `maxQueued`. */
+export function createSerialLock(maxQueued = Number.POSITIVE_INFINITY): <T>(task: () => Promise<T>) => Promise<T> {
   let tail: Promise<unknown> = Promise.resolve();
+  let queued = 0;
   return <T>(task: () => Promise<T>): Promise<T> => {
-    const run = tail.then(task, task);
+    if (queued >= maxQueued) return Promise.reject(new BusyError('queue full'));
+    queued++;
+    const run = tail.then(task, task).finally(() => {
+      queued--;
+    });
     tail = run.catch(() => undefined);
     return run;
   };
