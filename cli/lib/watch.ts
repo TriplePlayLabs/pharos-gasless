@@ -45,9 +45,15 @@ export interface Assessment {
 
 export interface TopUpConfig {
   readonly amountWei: bigint;
+  /** Per run. */
   readonly maxTotalWei: bigint;
+  /** Per UTC day, across runs (persisted in the top-up ledger). */
+  readonly maxDailyWei: bigint;
   readonly dryRun: boolean;
 }
+
+/** No flag can raise the daily top-up cap above this. */
+export const DAILY_TOP_UP_CEILING_WEI = parseEther('25');
 
 export type TopUpPlan =
   | { readonly action: 'none'; readonly reason: string }
@@ -93,13 +99,18 @@ export function planTopUp(
   reading: VaultReading,
   cfg: TopUpConfig | undefined,
   toppedUpWei: bigint,
+  toppedUpTodayWei: bigint,
 ): TopUpPlan {
   if (!cfg) return { action: 'none', reason: 'top-up is off' };
   if (a.level === 'ok') return { action: 'none', reason: 'headroom is above the threshold' };
   if (reading.pendingWithdrawalWei > 0n) return { action: 'skip', reason: 'a vault withdrawal is pending' };
   if (reading.maxGasPriceWei === 0n) return { action: 'skip', reason: 'the vault has no max gas price' };
-  const left = cfg.maxTotalWei - toppedUpWei;
-  if (left <= 0n) return { action: 'skip', reason: `--max-total ${phrs(cfg.maxTotalWei)} reached in this run` };
+  const dailyCap = cfg.maxDailyWei < DAILY_TOP_UP_CEILING_WEI ? cfg.maxDailyWei : DAILY_TOP_UP_CEILING_WEI;
+  const leftRun = cfg.maxTotalWei - toppedUpWei;
+  const leftToday = dailyCap - toppedUpTodayWei;
+  if (leftRun <= 0n) return { action: 'skip', reason: `--max-total ${phrs(cfg.maxTotalWei)} reached in this run` };
+  if (leftToday <= 0n) return { action: 'skip', reason: `daily cap ${phrs(dailyCap)} reached today (UTC)` };
+  const left = leftRun < leftToday ? leftRun : leftToday;
   const amountWei = cfg.amountWei < left ? cfg.amountWei : left;
   if (reading.ownerBalanceWei < amountWei + OWNER_GAS_RESERVE_WEI) {
     return {
@@ -107,7 +118,7 @@ export function planTopUp(
       reason: `the owner holds ${phrs(reading.ownerBalanceWei)}, less than ${phrs(amountWei)} plus gas`,
     };
   }
-  const capped = amountWei < cfg.amountWei ? ` (capped by --max-total, ${phrs(left)} left)` : '';
+  const capped = amountWei < cfg.amountWei ? ` (capped, ${phrs(left)} left in this run and today)` : '';
   return { action: 'fund', amountWei, dryRun: cfg.dryRun, reason: `fundVault ${phrs(amountWei)}${capped}` };
 }
 

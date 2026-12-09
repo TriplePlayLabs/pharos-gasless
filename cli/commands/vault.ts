@@ -2,21 +2,23 @@
 import { encodeFunctionData, parseEther, parseGwei } from 'viem';
 
 import { quotaGuardAbi, registryAbi } from '../lib/abi.ts';
-import { BASE_FEE_WEI, MAX_GAS_PER_TX, MAX_TXS_PER_BLOCK, SPONSOR_REGISTRY, roleKey, txUrl } from '../lib/config.ts';
+import { confirmTransfer } from '../lib/confirm.ts';
+import { BASE_FEE_WEI, MAX_GAS_PER_TX, MAX_TXS_PER_BLOCK, SPONSOR_REGISTRY, txUrl } from '../lib/config.ts';
 import { client } from '../lib/rpc.ts';
 import { gwei, phrs, sendNormal, vaultState } from '../lib/send.ts';
-import { requireDeployment } from '../lib/store.ts';
+import { ownerKeyFor, requireDeployment } from '../lib/store.ts';
 
 export interface VaultOptions {
   readonly fund?: string;
   readonly maxGasPriceGwei?: string;
   readonly withdraw?: boolean;
   readonly claim?: boolean;
+  readonly yes?: boolean;
 }
 
 export async function vaultCommand(opts: VaultOptions): Promise<void> {
   const d = requireDeployment();
-  const owner = roleKey('SPONSOR_OWNER');
+  const owner = ownerKeyFor(d);
   const send = async (label: string, data: `0x${string}`, value?: bigint): Promise<void> => {
     const { hash, receipt } = await sendNormal(owner, { to: d.sponsor, data, value });
     console.log(`${label}: ${receipt.status}  ${txUrl(hash)}`);
@@ -34,11 +36,13 @@ export async function vaultCommand(opts: VaultOptions): Promise<void> {
     );
   }
   if (opts.fund) {
-    await send(
-      'fundVault',
-      encodeFunctionData({ abi: quotaGuardAbi, functionName: 'fundVault' }),
-      parseEther(opts.fund),
+    if (!/^\d+(\.\d{1,18})?$/.test(opts.fund)) throw new Error('--fund must be a PHRS amount such as 0.5');
+    const amount = parseEther(opts.fund);
+    await confirmTransfer(
+      `fundVault: the owner ${owner.address} locks ${opts.fund} PHRS in the SponsorRegistry vault of sponsor ${d.sponsor}.`,
+      opts.yes === true,
     );
+    await send('fundVault', encodeFunctionData({ abi: quotaGuardAbi, functionName: 'fundVault' }), amount);
   }
   if (opts.withdraw) {
     await send(

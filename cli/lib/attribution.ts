@@ -1,31 +1,17 @@
 // Who paid for a transaction? Reconciles the receipt with the sender's balance and the payer's
 // SponsorRegistry vault one block before and at the transaction's block.
 import { getAddress, hexToBigInt, type Address, type Hex } from 'viem';
+import type { z } from 'zod';
 
 import { registryAbi } from './abi.ts';
 import { SPONSOR_REGISTRY, txUrl } from './config.ts';
 import { client, rpc } from './rpc.ts';
+import { MAX_BLOCK_TXS_INSPECTED, RawBlockSchema, RawReceiptSchema, RawTxSchema, parseRpc } from './rpcSchemas.ts';
 
-interface RawTx {
-  readonly hash: Hex;
-  readonly type: Hex;
-  readonly from: Address;
-  readonly to: Address | null;
-  readonly value: Hex;
-  readonly nonce: Hex;
-  readonly gas: Hex;
-  readonly maxFeePerGas?: Hex;
-  readonly payer?: Address;
-  readonly payerData?: Hex;
-  readonly blockNumber: Hex;
-}
+type RawTx = z.infer<typeof RawTxSchema>;
 
-interface RawReceipt {
-  readonly status: Hex;
-  readonly gasUsed: Hex;
-  readonly effectiveGasPrice: Hex;
-  readonly logs: readonly { address: Address; topics: Hex[]; data: Hex }[];
-}
+/** At most this many sponsored transactions of one payer in a block are reconciled (4 RPC reads each). */
+export const MAX_SPONSORED_TXS_RECONCILED = 25;
 
 export interface Attribution {
   readonly hash: Hex;
@@ -58,20 +44,36 @@ export interface Attribution {
   readonly explanation: string;
 }
 
-const big = (h: Hex | undefined): bigint => (h ? hexToBigInt(h) : 0n);
+const big = (h: Hex | undefined | null): bigint => (h ? hexToBigInt(h) : 0n);
+
+async function receiptOf(hash: Hex) {
+  const raw = await rpc<unknown>('eth_getTransactionReceipt', [hash]);
+  if (!raw) throw new Error(`no receipt for ${hash}`);
+  return parseRpc(RawReceiptSchema, raw, 'receipt');
+}
 
 async function sponsoredFeesInBlock(
   block: bigint,
   payer: Address,
 ): Promise<{ total: bigint; count: number; lockWrites: number }> {
-  const raw = await rpc<{ transactions: RawTx[] }>('eth_getBlockByNumber', [`0x${block.toString(16)}`, true]);
+  const raw = parseRpc(
+    RawBlockSchema,
+    await rpc<unknown>('eth_getBlockByNumber', [`0x${block.toString(16)}`, true]),
+    `block ${block} (at most ${MAX_BLOCK_TXS_INSPECTED} transactions)`,
+  );
   let total = 0n;
   let count = 0;
   let lockWrites = 0;
-  for (const tx of raw.transactions) {
+  let inspected = 0;
+  for (const tx of raw.transactions as readonly RawTx[]) {
     if (tx.to && getAddress(tx.to) === SPONSOR_REGISTRY) lockWrites++;
     if (tx.type !== '0x53' || !tx.payer || getAddress(tx.payer) !== getAddress(payer)) continue;
-    const receipt = await rpc<RawReceipt>('eth_getTransactionReceipt', [tx.hash]);
+    if (++inspected > MAX_SPONSORED_TXS_RECONCILED) {
+      throw new Error(
+        `block ${block} has more than ${MAX_SPONSORED_TXS_RECONCILED} sponsored transactions of ${payer}`,
+      );
+    }
+    const receipt = await receiptOf(tx.hash);
     const fee = big(receipt.gasUsed) * big(receipt.effectiveGasPrice);
     const before = await client().getBalance({ address: tx.from, blockNumber: block - 1n });
     const after = await client().getBalance({ address: tx.from, blockNumber: block });
@@ -85,9 +87,11 @@ async function sponsoredFeesInBlock(
 
 /** Builds the fee-attribution record for one transaction hash. */
 export async function attribute(hash: Hex): Promise<Attribution> {
-  const tx = await rpc<RawTx>('eth_getTransactionByHash', [hash]);
-  if (!tx?.blockNumber) throw new Error(`transaction ${hash} is not included in a block`);
-  const receipt = await rpc<RawReceipt>('eth_getTransactionReceipt', [hash]);
+  const found = await rpc<unknown>('eth_getTransactionByHash', [hash]);
+  if (!found) throw new Error(`transaction ${hash} is not known to the node`);
+  const tx = parseRpc(RawTxSchema, found, 'transaction');
+  if (!tx.blockNumber) throw new Error(`transaction ${hash} is not included in a block`);
+  const receipt = await receiptOf(hash);
   const block = big(tx.blockNumber);
   const sender = getAddress(tx.from);
   const c = client();

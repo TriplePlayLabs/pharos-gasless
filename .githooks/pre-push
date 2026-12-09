@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses the push when the secret check fails. Enable once per clone: pnpm hooks:install
+set -eu
+exec node cli/check-secrets.ts

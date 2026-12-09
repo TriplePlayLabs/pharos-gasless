@@ -14,7 +14,15 @@ import {
 } from 'viem';
 
 import { quotaGuardAbi, reasonName, registryAbi, sponsorAbi } from './abi.ts';
-import { ATLANTIC_CHAIN_ID, MAX_GAS_PER_TX, MAX_TXS_PER_BLOCK, SPONSOR_REGISTRY, type RoleKey } from './config.ts';
+import {
+  ATLANTIC_CHAIN_ID,
+  MAX_GAS_PER_TX,
+  MAX_TXS_PER_BLOCK,
+  SPONSOR_REGISTRY,
+  errorText,
+  redact,
+  type RoleKey,
+} from './config.ts';
 import { client, rpc, wallet } from './rpc.ts';
 import { calldataGas, paymentContextOf, willPayCalldata } from './sponsorship.ts';
 import { signSponsoredTx, type SponsoredTxFields } from './tx53.ts';
@@ -106,9 +114,9 @@ export function explainRevert(err: unknown): string {
         return `reverted with data ${raw}`;
       }
     }
-    return err.shortMessage;
+    return redact(err.shortMessage);
   }
-  return err instanceof Error ? err.message : String(err);
+  return errorText(err);
 }
 
 const SIMULATION_GAS = 2_000_000n;
@@ -265,21 +273,21 @@ export async function sendSponsored(fields: SponsoredTxFields, sender: RoleKey):
     const receipt = await waitForReceipt(signed.hash);
     return { hash: signed.hash, broadcast: 'accepted', receipt };
   } catch (err) {
-    const rpcError = err instanceof BaseError ? (err.details ?? err.shortMessage) : String(err);
+    const rpcError = redact(err instanceof BaseError ? (err.details ?? err.shortMessage) : String(err));
     return { hash: signed.hash, broadcast: 'rejected', rpcError };
   }
 }
 
-/** Sends an ordinary EIP-1559 transaction paid by the sender. */
-export async function sendNormal(
+/** Broadcasts an ordinary EIP-1559 transaction paid by the sender and returns its hash at once. */
+export async function broadcastNormal(
   key: RoleKey,
   tx: { to: Address; data?: Hex; value?: bigint; gas?: bigint },
-): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
+): Promise<Hex> {
   const w = wallet(key);
   const c = client();
   const gas =
     tx.gas ?? ((await c.estimateGas({ account: key.address, to: tx.to, data: tx.data, value: tx.value })) * 12n) / 10n;
-  const hash = await w.sendTransaction({
+  return w.sendTransaction({
     chain: w.chain,
     account: w.account,
     to: tx.to,
@@ -289,6 +297,14 @@ export async function sendNormal(
     maxFeePerGas: 2n * DEFAULT_MAX_FEE,
     maxPriorityFeePerGas: 0n,
   });
+}
+
+/** Sends an ordinary EIP-1559 transaction paid by the sender and waits for its receipt. */
+export async function sendNormal(
+  key: RoleKey,
+  tx: { to: Address; data?: Hex; value?: bigint; gas?: bigint },
+): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
+  const hash = await broadcastNormal(key, tx);
   const receipt = await waitForReceipt(hash);
   if (!receipt) throw new Error(`no receipt for ${hash} within ${RECEIPT_TIMEOUT_MS / 1000}s`);
   return { hash, receipt };

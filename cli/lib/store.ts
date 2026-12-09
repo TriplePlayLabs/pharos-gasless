@@ -1,32 +1,54 @@
 // Deployment record, evidence files and a tiny argument parser.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { getAddress, isAddress, type Address, type Hex } from 'viem';
+import { getAddress, isAddress, type Hex } from 'viem';
+import { z } from 'zod';
+
+import { ATLANTIC_CHAIN_ID, roleKey, type RoleKey } from './config.ts';
 
 export const DEPLOYMENT_FILE = 'deployments/atlantic.json';
 
-export interface Deployment {
-  readonly chainId: number;
-  readonly sponsor: Address;
-  readonly counter: Address;
-  readonly otherApp: Address;
-  readonly owner: Address;
-  readonly issuer: Address;
-  readonly txs: Readonly<Record<string, Hex>>;
-  readonly deployedAtBlock: string;
-  readonly policy: {
-    readonly maxGasPerCall: string;
-    readonly cooldownSeconds: string;
-    readonly maxFeePerGas: string;
-    readonly allowValue: boolean;
-  };
-  readonly poolCapWei: string;
-  readonly accounts: Readonly<Record<string, { address: Address; txLimit: number; budgetWei: string }>>;
-}
+const address = z
+  .string()
+  .refine((v) => isAddress(v), 'not an address')
+  .transform((v) => getAddress(v));
+const hash = z.string().regex(/^0x[0-9a-fA-F]{64}$/, 'not a transaction hash') as unknown as z.ZodType<Hex>;
+const decimal = z.string().regex(/^\d+$/, 'not a decimal integer');
 
-function readJson<T>(path: string): T | undefined {
+const DeploymentSchema = z.object({
+  chainId: z.literal(ATLANTIC_CHAIN_ID),
+  sponsor: address,
+  counter: address,
+  otherApp: address,
+  owner: address,
+  issuer: address,
+  txs: z.record(z.string(), hash),
+  deployedAtBlock: decimal,
+  policy: z.object({
+    maxGasPerCall: decimal,
+    cooldownSeconds: decimal,
+    maxFeePerGas: decimal,
+    allowValue: z.boolean(),
+  }),
+  poolCapWei: decimal,
+  accounts: z.record(z.string(), z.object({ address, txLimit: z.number().int().nonnegative(), budgetWei: decimal })),
+  /** The session-key contracts and the v2 sponsor, once `pnpm gasless deploy-sessions` has run. */
+  sessions: z
+    .object({
+      sponsorV2: address,
+      forwarder: address,
+      sessionCounter: address,
+      quotaManager: address,
+      txs: z.record(z.string(), hash),
+    })
+    .optional(),
+});
+
+export type Deployment = z.infer<typeof DeploymentSchema>;
+
+function readJson(path: string): unknown {
   if (!existsSync(path)) return undefined;
-  return JSON.parse(readFileSync(path, 'utf8')) as T;
+  return JSON.parse(readFileSync(path, 'utf8')) as unknown;
 }
 
 export function writeJson(path: string, value: unknown): void {
@@ -34,19 +56,33 @@ export function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v), 2)}\n`);
 }
 
-export function loadDeployment(): Deployment | undefined {
-  const d = readJson<Deployment>(DEPLOYMENT_FILE);
-  if (!d) return undefined;
-  for (const key of ['sponsor', 'counter', 'otherApp', 'owner', 'issuer'] as const) {
-    if (!isAddress(d[key])) throw new Error(`${DEPLOYMENT_FILE}: ${key} is not an address`);
+export function parseDeployment(raw: unknown): Deployment {
+  const parsed = DeploymentSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new Error(`${DEPLOYMENT_FILE}: ${issue?.path.join('.') || '(root)'} ${issue?.message ?? 'is invalid'}`);
   }
-  return { ...d, sponsor: getAddress(d.sponsor), counter: getAddress(d.counter), otherApp: getAddress(d.otherApp) };
+  return parsed.data;
+}
+
+export function loadDeployment(): Deployment | undefined {
+  const raw = readJson(DEPLOYMENT_FILE);
+  return raw === undefined ? undefined : parseDeployment(raw);
 }
 
 export function requireDeployment(): Deployment {
   const d = loadDeployment();
   if (!d) throw new Error(`no ${DEPLOYMENT_FILE}: run pnpm gasless deploy first`);
   return d;
+}
+
+/** The owner key, refused unless it is the owner recorded in the deployment. */
+export function ownerKeyFor(d: Deployment): RoleKey {
+  const key = roleKey('SPONSOR_OWNER');
+  if (key.address !== d.owner) {
+    throw new Error(`SPONSOR_OWNER_PRIVATE_KEY is ${key.address}, not the deployment's owner ${d.owner}`);
+  }
+  return key;
 }
 
 export interface Args {

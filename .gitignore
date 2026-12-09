@@ -8,3 +8,9 @@ broadcast/*/31337/
 coverage/
 .DS_Store
 .ragx/
+.envrc
+*.pem
+*.key
+*.log
+.gasless/
+.scratch/

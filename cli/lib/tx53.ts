@@ -19,6 +19,7 @@ const TX_TYPE_HEX: Hex = '0x53';
 const PAYER_AUTHORIZATION_MAGIC: Hex = '0x00';
 const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const UINT64_MAX = 2n ** 64n - 1n;
+const UINT256_MAX = 2n ** 256n - 1n;
 
 export interface AccessListEntry {
   readonly address: Address;
@@ -79,7 +80,7 @@ function assertFields(tx: SponsoredTxFields): void {
   }
   if (tx.maxFeePerGas < tx.maxPriorityFeePerGas) throw new Error('maxFeePerGas must be >= maxPriorityFeePerGas');
   if (hexToBigInt(tx.payer) === 0n) throw new Error('payer must not be the zero address');
-  if (tx.value < 0n) throw new Error('value must not be negative');
+  if (tx.value < 0n || tx.value > UINT256_MAX) throw new Error('value must fit an unsigned 256-bit integer');
 }
 
 function unsignedList(tx: SponsoredTxFields): RlpItem[] {
@@ -158,9 +159,11 @@ function asHex(item: RlpItem | undefined, name: string): Hex {
   return item;
 }
 
-function asInt(item: RlpItem | undefined, name: string): bigint {
+/** Canonical RLP integer: zero is the empty string, so any leading zero byte (including 0x00) is refused. */
+function asInt(item: RlpItem | undefined, name: string, maxBytes = 32): bigint {
   const hex = asHex(item, name);
-  if (hex.length > 4 && hex.startsWith('0x00')) throw new Error(`field ${name} has a leading zero byte`);
+  if (hex.startsWith('0x00')) throw new Error(`field ${name} has a leading zero byte`);
+  if ((hex.length - 2) / 2 > maxBytes) throw new Error(`field ${name} is longer than ${maxBytes} bytes`);
   return hex === '0x' ? 0n : hexToBigInt(hex);
 }
 
@@ -195,7 +198,11 @@ export async function decodeSponsoredTx(raw: Hex): Promise<SignedSponsoredTx> {
       }
       return {
         address: asAddress(entry[0], 'access_list.address'),
-        storageKeys: (entry[1] as RlpItem[]).map((k) => asHex(k, 'access_list.storage_key')),
+        storageKeys: (entry[1] as RlpItem[]).map((k) => {
+          const key = asHex(k, 'access_list.storage_key');
+          if (key.length !== 66) throw new Error('access_list storage keys must be 32 bytes');
+          return key;
+        }),
       };
     }),
     payer: asAddress(fields[9], 'payer'),

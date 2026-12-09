@@ -63,11 +63,48 @@ export function loadEnv(): void {
   if (existsSync('.env')) process.loadEnvFile('.env');
 }
 
+/** Validates an RPC URL: https only, no user or password in it. */
+export function checkRpcUrl(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('PHAROS_RPC_URL must be an https URL');
+  }
+  if (url.protocol !== 'https:') throw new Error('PHAROS_RPC_URL must be an https URL');
+  if (url.username || url.password) {
+    throw new Error('PHAROS_RPC_URL must not contain a user or password; use a URL without credentials');
+  }
+  return raw;
+}
+
 export function rpcUrl(): string {
   loadEnv();
-  const url = process.env.PHAROS_RPC_URL || PUBLIC_RPC_URL;
-  if (!/^https:\/\/\S+$/.test(url)) throw new Error('PHAROS_RPC_URL must be an https URL');
-  return url;
+  return checkRpcUrl(process.env.PHAROS_RPC_URL || PUBLIC_RPC_URL);
+}
+
+/**
+ * Removes the configured RPC URL (which may carry an API key in its path or query) from text that is
+ * about to be printed or logged. viem puts the request URL in its error messages.
+ */
+export function redact(text: string): string {
+  loadEnv();
+  const configured = process.env.PHAROS_RPC_URL;
+  if (!configured || configured === PUBLIC_RPC_URL) return text;
+  let out = text.split(configured).join('<PHAROS_RPC_URL>');
+  try {
+    const { origin } = new URL(configured);
+    // Any other URL on the same host, e.g. with a different path or query, is redacted as well.
+    out = out.replace(new RegExp(`${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\S*`, 'g'), '<PHAROS_RPC_URL>');
+  } catch {
+    // An unparsable URL was already rejected by checkRpcUrl; nothing more to redact.
+  }
+  return out;
+}
+
+/** An error's message, safe to print. */
+export function errorText(err: unknown): string {
+  return redact(err instanceof Error ? err.message : String(err));
 }
 
 /** Reads and validates a role's private key from the environment. */

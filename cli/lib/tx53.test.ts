@@ -144,6 +144,21 @@ describe('0x53 signing', () => {
     await assert.rejects(decodeSponsoredTx('0x02c0'), /not a 0x53/);
   });
 
+  it('rejects non-canonical integers, oversized values and trailing bytes', async () => {
+    const fields = fromRlp(`0x${VECTOR.signed.slice(4)}`) as Hex[];
+    const withField = (i: number, v: Hex): Hex => concatHex(['0x53', toRlp(fields.map((f, j) => (j === i ? v : f)))]);
+    // Zero must be the empty string: 0x00 is a non-canonical zero.
+    await assert.rejects(decodeSponsoredTx(withField(6, '0x00')), /leading zero byte/);
+    await assert.rejects(decodeSponsoredTx(withField(1, '0x0001')), /leading zero byte/);
+    // value is at most 256 bits.
+    await assert.rejects(decodeSponsoredTx(withField(6, `0x01${'00'.repeat(32)}`)), /longer than 32 bytes/);
+    await assert.rejects(decodeSponsoredTx(concatHex([VECTOR.signed, '0x00'])), /trailing/);
+  });
+
+  it('rejects a value above 2^256 - 1 when signing', () => {
+    assert.throws(() => senderDigest({ ...base, value: 2n ** 256n }), /256-bit/);
+  });
+
   it('rejects out-of-range fields before signing', () => {
     assert.throws(() => senderDigest({ ...base, gasLimit: 2n ** 64n }), /64-bit/);
     assert.throws(() => senderDigest({ ...base, maxPriorityFeePerGas: 2n * base.maxFeePerGas }), /maxFeePerGas/);

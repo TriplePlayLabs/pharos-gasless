@@ -197,7 +197,9 @@ pnpm gasless send --as C --payer quota --force   # see what a refused request co
 
 ```sh
 pnpm check            # prettier, eslint, tsc, node --test, forge fmt --check, forge build, forge test
-pnpm check:secrets    # no .env tracked; no key from .env in the tree or the git history
+pnpm check:secrets    # fails closed: no .env tracked, no .env key or key assignment in the tree or history,
+                      # every 64-hex value recorded under evidence/ or deployments/ or in .secrets-allowlist
+pnpm hooks:install    # runs the secret check before every git push
 ```
 
 ## Web demo: a new wallet, no gas, one transaction

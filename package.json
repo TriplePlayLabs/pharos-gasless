@@ -18,11 +18,14 @@
     "format": "prettier --write cli demo \"*.md\" \"docs/**/*.md\"",
     "format:check": "prettier --check cli demo",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && forge fmt --check && forge build && forge test",
-    "demo": "node demo/server.ts"
+    "demo": "node demo/server.ts",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "check:secrets:ci": "node cli/check-secrets.ts --no-env"
   },
   "dependencies": {
     "esbuild": "^0.28.2",
-    "viem": "2.58.10"
+    "viem": "2.58.10",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

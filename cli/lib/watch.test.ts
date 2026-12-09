@@ -16,6 +16,7 @@ import {
   type AlertPayload,
   type VaultReading,
 } from './watch.ts';
+import { fileLedger, utcDay, type TopUpLedger } from './topupLedger.ts';
 import { INITIAL_STATE, runRound, type WatchDeps, type WatchOptions } from './watchRound.ts';
 
 const SPONSOR = '0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa';
@@ -44,7 +45,12 @@ function reading(over: Partial<VaultReading> = {}): VaultReading {
   };
 }
 
-const TOP_UP = { amountWei: parseEther('1'), maxTotalWei: parseEther('1.5'), dryRun: false } as const;
+const TOP_UP = {
+  amountWei: parseEther('1'),
+  maxTotalWei: parseEther('1.5'),
+  maxDailyWei: parseEther('10'),
+  dryRun: false,
+} as const;
 
 test('water level is 1,000 × 20,000,000 × P and the default threshold is 10 % of it', () => {
   assert.equal(waterLevel(parseGwei('1')), W);
@@ -76,37 +82,37 @@ test('assess: critical below the water level, with a pending withdrawal, or with
 
 test('planTopUp: nothing when off or when headroom is fine', () => {
   const low = reading({ lockedWei: parseEther('20.05') });
-  assert.equal(planTopUp(assess(low), low, undefined, 0n).action, 'none');
+  assert.equal(planTopUp(assess(low), low, undefined, 0n, 0n).action, 'none');
   const fine = reading();
-  assert.equal(planTopUp(assess(fine), fine, TOP_UP, 0n).action, 'none');
+  assert.equal(planTopUp(assess(fine), fine, TOP_UP, 0n, 0n).action, 'none');
 });
 
 test('planTopUp: funds the configured amount, then caps at --max-total, then stops', () => {
   const low = reading({ lockedWei: parseEther('20.05') });
   const a = assess(low);
-  const first = planTopUp(a, low, TOP_UP, 0n);
+  const first = planTopUp(a, low, TOP_UP, 0n, 0n);
   assert.equal(first.action, 'fund');
   assert.equal(first.action === 'fund' && first.amountWei, parseEther('1'));
-  const second = planTopUp(a, low, TOP_UP, parseEther('1'));
+  const second = planTopUp(a, low, TOP_UP, parseEther('1'), 0n);
   assert.equal(second.action === 'fund' && second.amountWei, parseEther('0.5'));
-  assert.equal(planTopUp(a, low, TOP_UP, parseEther('1.5')).action, 'skip');
+  assert.equal(planTopUp(a, low, TOP_UP, parseEther('1.5'), 0n).action, 'skip');
 });
 
 test('planTopUp: skips when the owner cannot pay the amount plus gas, or a withdrawal is pending', () => {
   const poor = reading({ lockedWei: parseEther('20.05'), ownerBalanceWei: parseEther('1') });
-  assert.equal(planTopUp(assess(poor), poor, TOP_UP, 0n).action, 'skip');
+  assert.equal(planTopUp(assess(poor), poor, TOP_UP, 0n, 0n).action, 'skip');
   const justEnough = reading({
     lockedWei: parseEther('20.05'),
     ownerBalanceWei: parseEther('1') + OWNER_GAS_RESERVE_WEI,
   });
-  assert.equal(planTopUp(assess(justEnough), justEnough, TOP_UP, 0n).action, 'fund');
+  assert.equal(planTopUp(assess(justEnough), justEnough, TOP_UP, 0n, 0n).action, 'fund');
   const pending = reading({ lockedWei: parseEther('20.05'), pendingWithdrawalWei: 1n });
-  assert.equal(planTopUp(assess(pending), pending, TOP_UP, 0n).action, 'skip');
+  assert.equal(planTopUp(assess(pending), pending, TOP_UP, 0n, 0n).action, 'skip');
 });
 
 test('planTopUp: carries the dry-run flag', () => {
   const low = reading({ lockedWei: parseEther('20.05') });
-  const plan = planTopUp(assess(low), low, { ...TOP_UP, dryRun: true }, 0n);
+  const plan = planTopUp(assess(low), low, { ...TOP_UP, dryRun: true }, 0n, 0n);
   assert.equal(plan.action === 'fund' && plan.dryRun, true);
 });
 
@@ -155,7 +161,20 @@ interface Mock {
   readonly funded: bigint[];
 }
 
-function mock(readings: VaultReading[], opts: { failAlert?: boolean; failReadAfter?: number } = {}): Mock {
+interface MockOptions {
+  failAlert?: boolean;
+  failReadAfter?: number;
+  failBroadcast?: boolean;
+  receipt?: 'success' | 'reverted' | 'timeout';
+  ledger?: TopUpLedger;
+}
+
+function memoryLedger(start = 0n): TopUpLedger & { total: () => bigint } {
+  let total = start;
+  return { today: () => total, add: (wei) => void (total += wei), total: () => total };
+}
+
+function mock(readings: VaultReading[], opts: MockOptions = {}): Mock {
   const lines: string[] = [];
   const alerts: AlertPayload[] = [];
   const funded: bigint[] = [];
@@ -168,10 +187,13 @@ function mock(readings: VaultReading[], opts: { failAlert?: boolean; failReadAft
       if (!r) throw new Error('no reading');
       return r;
     },
-    fundVault: async (amountWei) => {
+    broadcastFundVault: async (amountWei) => {
       funded.push(amountWei);
+      if (opts.failBroadcast) throw new Error('socket hang up');
       return '0xabc' as Hex;
     },
+    waitForReceipt: async () => opts.receipt ?? 'success',
+    ledger: opts.ledger ?? memoryLedger(),
     postAlert: async (payload) => {
       if (opts.failAlert) throw new Error('webhook answered HTTP 500');
       alerts.push(payload);
@@ -236,4 +258,62 @@ test('runRound: no alerts without a webhook', async () => {
   const m = mock([reading({ lockedWei: W - 1n })]);
   await runRound(m.deps, { ...OPTS, alerts: false }, INITIAL_STATE);
   assert.equal(m.alerts.length, 0);
+});
+
+test('planTopUp: the daily cap counts what earlier runs sent today', () => {
+  const low = reading({ lockedWei: parseEther('20.05') });
+  const a = assess(low);
+  const cfg = { ...TOP_UP, maxDailyWei: parseEther('2') };
+  const plan = planTopUp(a, low, cfg, 0n, parseEther('1.5'));
+  assert.equal(plan.action === 'fund' && plan.amountWei, parseEther('0.5'));
+  const done = planTopUp(a, low, cfg, 0n, parseEther('2'));
+  assert.equal(done.action, 'skip');
+  assert.match(done.action === 'skip' ? done.reason : '', /daily cap/);
+});
+
+test('planTopUp: no flag lifts the daily cap above the ceiling', () => {
+  const low = reading({ lockedWei: parseEther('20.05'), ownerBalanceWei: parseEther('1000') });
+  const cfg = { ...TOP_UP, maxTotalWei: parseEther('100'), maxDailyWei: parseEther('100') };
+  assert.equal(planTopUp(assess(low), low, cfg, 0n, parseEther('25')).action, 'skip');
+});
+
+test('runRound: a top-up is counted in the ledger at broadcast, even when its receipt times out', async () => {
+  const ledger = memoryLedger();
+  const m = mock([reading({ lockedWei: parseEther('20.05') })], { receipt: 'timeout', ledger });
+  const res = await runRound(m.deps, { ...OPTS, topUp: TOP_UP }, INITIAL_STATE);
+  assert.equal(ledger.total(), parseEther('1'));
+  assert.equal(res.state.toppedUpWei, parseEther('1'));
+  assert.ok(m.lines.some((l) => l.includes('timeout')));
+});
+
+test('runRound: a failed broadcast still counts, so a restart cannot exceed the cap', async () => {
+  const ledger = memoryLedger();
+  const m = mock([reading({ lockedWei: parseEther('20.05') })], { failBroadcast: true, ledger });
+  await runRound(m.deps, { ...OPTS, topUp: TOP_UP }, INITIAL_STATE);
+  assert.equal(ledger.total(), parseEther('1'));
+});
+
+test('runRound: a new run (restart) respects what the ledger already holds for today', async () => {
+  const ledger = memoryLedger(parseEther('9.5'));
+  const m = mock([reading({ lockedWei: parseEther('20.05') })], { ledger });
+  await runRound(m.deps, { ...OPTS, topUp: TOP_UP }, INITIAL_STATE);
+  assert.deepEqual(m.funded, [parseEther('0.5')]);
+});
+
+test('fileLedger persists per UTC day and refuses a damaged file', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
+  let t = Date.UTC(2026, 11, 9, 23, 30);
+  const path = join(dir, 'l.json');
+  const a = fileLedger(path, () => t);
+  a.add(parseEther('1'));
+  a.add(parseEther('0.5'));
+  assert.equal(fileLedger(path, () => t).today(), parseEther('1.5'));
+  t += 3_600_000;
+  assert.equal(utcDay(t), '2026-12-10');
+  assert.equal(fileLedger(path, () => t).today(), 0n);
+  writeFileSync(path, '{"days":{"x":"1"}}');
+  assert.throws(() => fileLedger(path, () => t).today(), /not a valid top-up ledger/);
 });

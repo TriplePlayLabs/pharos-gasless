@@ -6,6 +6,7 @@ import { vaultCommand } from './commands/vault.ts';
 import { verifyCommand } from './commands/verify.ts';
 import { warmupCommand } from './commands/warmup.ts';
 import { watchCommand } from './commands/watch.ts';
+import { errorText } from './lib/config.ts';
 import { requestsSent } from './lib/rpc.ts';
 import { flag, parseArgs } from './lib/store.ts';
 
@@ -39,7 +40,11 @@ async function main(): Promise<void> {
     case 'status':
       return statusCommand();
     case 'fund':
-      return fundCommand((flag(args, 'to') ?? '').split(',').filter(Boolean), flag(args, 'amount') ?? '0.003');
+      return fundCommand(
+        (flag(args, 'to') ?? '').split(',').filter(Boolean),
+        flag(args, 'amount') ?? '0.003',
+        args.flags.yes === true,
+      );
     case 'deploy':
       return deployCommand(args.flags.force === true);
     case 'vault':
@@ -48,6 +53,7 @@ async function main(): Promise<void> {
         maxGasPriceGwei: flag(args, 'max-gas-price-gwei'),
         withdraw: args.flags.withdraw === true,
         claim: args.flags.claim === true,
+        yes: args.flags.yes === true,
       });
     case 'preflight':
       return preflightCommand(args);
@@ -71,6 +77,6 @@ main()
     if (process.env.GASLESS_DEBUG) console.error(`RPC requests: ${requestsSent()}`);
   })
   .catch((err: unknown) => {
-    console.error(`error: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`error: ${errorText(err)}`);
     process.exitCode = 1;
   });

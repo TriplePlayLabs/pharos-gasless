@@ -1,9 +1,10 @@
 // keys, status and fund.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseEther } from 'viem';
 import { generatePrivateKey, privateKeyToAddress } from 'viem/accounts';
 
 import { accountState, ensureFunded } from '../lib/accounts.ts';
+import { confirmTransfer } from '../lib/confirm.ts';
 import { quotaGuardAbi } from '../lib/abi.ts';
 import { ROLES, addressUrl, hasRole, loadEnv, roleAddress, type Role } from '../lib/config.ts';
 import { client } from '../lib/rpc.ts';
@@ -28,6 +29,8 @@ export function keysCommand(): void {
     console.log(`created ${role.padEnd(13)} ${privateKeyToAddress(key)}`);
   }
   writeFileSync('.env', text, { mode: 0o600 });
+  // `mode` applies only when the file is created; tighten an existing .env too.
+  chmodSync('.env', 0o600);
   if (!hasRole('FUNDER')) {
     console.log('Set FUNDER_PRIVATE_KEY in .env to a key holding Atlantic PHRS; it funds the other roles.');
   }
@@ -67,10 +70,13 @@ export async function statusCommand(): Promise<void> {
   }
 }
 
-export async function fundCommand(roles: readonly string[], amount: string): Promise<void> {
+export async function fundCommand(roles: readonly string[], amount: string, yes: boolean): Promise<void> {
+  if (!/^\d+(\.\d{1,18})?$/.test(amount)) throw new Error('--amount must be a PHRS amount such as 0.003');
   const wei = parseEther(amount);
   for (const r of roles) {
     if (!(ROLES as readonly string[]).includes(r)) throw new Error(`unknown role ${r}; use one of ${ROLES.join(', ')}`);
-    await ensureFunded(r as Role, wei);
   }
+  const targets = roles.map((r) => `${r} ${roleAddress(r as Role)}`).join(', ');
+  await confirmTransfer(`fund: the funder tops up ${targets} to at least ${amount} PHRS each.`, yes);
+  for (const r of roles) await ensureFunded(r as Role, wei);
 }

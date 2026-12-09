@@ -5,6 +5,7 @@ import { hexToBigInt, type Address, type Hex } from 'viem';
 
 import { roleAddress, roleKey, type Role } from './config.ts';
 import { rpc } from './rpc.ts';
+import { ProofSchema, parseRpc } from './rpcSchemas.ts';
 import { phrs, sendNormal } from './send.ts';
 
 export interface AccountState {
@@ -15,7 +16,7 @@ export interface AccountState {
 }
 
 export async function accountState(address: Address): Promise<AccountState> {
-  const proof = await rpc<{ isExist?: boolean; nonce: Hex; balance: Hex }>('eth_getProof', [address, [], 'latest']);
+  const proof = parseRpc(ProofSchema, await rpc<unknown>('eth_getProof', [address, [], 'latest']), 'eth_getProof');
   const nonce = hexToBigInt(proof.nonce);
   const balanceWei = hexToBigInt(proof.balance);
   // Fall back to nonce/balance if a node does not report isExist.
