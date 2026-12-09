@@ -58,12 +58,17 @@ The live policy:
 - pool cap 0.02 PHRS;
 - A and B each have 20 transactions and 0.005 PHRS reserved; C has no quota.
 
-The vault holds 3.85 PHRS at a max gas price of 1 gwei. Every transaction hash is in [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md). The raw records are in [`evidence/`](evidence) and [`deployments/atlantic.json`](deployments/atlantic.json).
+The vault holds about 20.05 PHRS at a max gas price of 1 gwei, just above the 20 PHRS water level, so the node admits `0x53` transactions that name it. Every transaction hash is in [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md). The raw records are in [`evidence/`](evidence) and [`deployments/atlantic.json`](deployments/atlantic.json).
 
 ## What we found on Atlantic
 
 Each finding below was observed on chain. The hashes are in SUBMISSION_PROOF.md.
 
+0. **A `0x53` sponsored by QuotaGuardSponsor itself is paid by its vault, and the policy holds inside the real transaction.**
+   - On 9 December 2026 the owner locked 16.2 PHRS more (`fundVault`, `0xc8629efb…`), so the vault holds 20.05 PHRS, above the 20 PHRS water level.
+   - `pnpm gasless send --as A --payer quota` sent a sponsored `0x53` from A to `GaslessCounter.ping(1)` with a voucher: `0xbae1d445…`, block 34240386. A's balance did not move. The vault dropped by 107,569,000,000,000 wei, which equals the block's sponsored fees (107,569 gas × 1 gwei).
+   - `pnpm gasless verify` then passed 12/12. Its first step, "A via QuotaGuardSponsor", was admitted and paid by the vault: `0xb901bf0e…`, block 34240470, 90,457 gas, sender delta 0, settlement matches to the wei.
+   - In the same real transaction `willPay` reserved gasLimit × maxFeePerGas (181,212 gas) from A's quota while the vault settled only the gas used (90,457 gas), as designed (finding 5).
 1. **Activation means existing in state, not having a nonce above 0.**
    - A `0x53` from an account the chain has never seen is refused at admission with `errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS`. No hash is kept.
    - After the account receives 0.001 PHRS, the _same signed bytes_ are accepted, at nonce 0, and the sender pays nothing.
@@ -75,7 +80,7 @@ Each finding below was observed on chain. The hashes are in SUBMISSION_PROOF.md.
      - G = 20,000,000 gas;
      - P = the vault's max gas price.
    - The base fee is a fixed 1 gwei, so P must be at least 1 gwei and the minimum usable vault is **20 PHRS**.
-   - With 3.85 PHRS locked, our sponsor gets `errcode: 164, TX_SPONSOR_BELOW_WATER_LEVEL`.
+   - With 3.85 PHRS locked (until 9 December), our sponsor got `errcode: 164, TX_SPONSOR_BELOW_WATER_LEVEL`. At 20.05 PHRS the same request is admitted (finding 0).
    - Lowering P to 0.1925 gwei makes W equal to 3.85 PHRS, but then no transaction can pay:
      - a `maxFeePerGas` of 0.1925 gwei is refused with `effective gas price less than base fee`;
      - 1 gwei is refused with `errcode: 165, TX_SPONSOR_GASPRICE_TOO_HIGH`.
@@ -83,7 +88,8 @@ Each finding below was observed on chain. The hashes are in SUBMISSION_PROOF.md.
 3. **A `willPay` refusal is not always an admission refusal: an included, refused request is paid by the sender.**
    - A FaucetSponsor request above the sender's allowance (gasLimit 15,000,000) was admitted and included with status 0.
    - The sender paid gasUsed × 1 gwei (31,216 gas) from its own balance. The receipt still names the FaucetSponsor as `payer`, the vault did not move and the allowance did not change.
-   - So a refused sponsorship can cost the user money. The receipt's `payer` field alone does not tell you who paid; balance and vault deltas do (finding 7).
+   - A `willPay` that _reverts_ behaves the same way. C has no quota, so QuotaGuardSponsor's `willPay` reverts `Denied(NoQuota)`. A real `0x53` from C through it (`pnpm gasless send --as C --payer quota --force`, `0xb3263ec5…`, block 34240784) was admitted and included with status 0. C paid 48,310 gas × 1 gwei; the vault did not move; C's quota and its `ping` count did not change.
+   - So a refused sponsorship can cost the user money, whether the payer returns false or reverts. The CLI's `send` therefore refuses to broadcast when the preflight predicts a refusal, unless `--force` is given. The receipt's `payer` field alone does not tell you who paid; balance and vault deltas do (finding 7).
 4. **Gas used by a reverting body is still paid by the payer.** `GaslessCounter.ping(0)` reverts. Sent through the FaucetSponsor, the vault paid 42,497 gas and the sender paid nothing.
 5. **The FaucetSponsor charges its allowance for the full gas limit; the registry settles only the gas used.**
    - Two examples:
@@ -196,7 +202,7 @@ pnpm check:secrets    # no .env tracked; no key from .env in the tree or the git
 
 ## How the boundary verification works
 
-**Two kinds of evidence.** QuotaGuardSponsor's vault is below the water level (see the next section), so the node refuses to admit `0x53` transactions that name it. `verify` records that refusal. It then proves the policy with two kinds of evidence that do not depend on the vault:
+**Three kinds of evidence.** `verify` first sends a real `0x53` from A through QuotaGuardSponsor and reports who paid (since 9 December the vault is above the water level, and the vault pays). It then proves each boundary with two kinds of evidence that do not depend on the vault:
 
 1. **Direct `willPay` transactions.**
    - Each boundary case is sent as an ordinary transaction by the account it concerns, with the exact `PaymentContext` the node would build.
@@ -206,7 +212,7 @@ pnpm check:secrets    # no .env tracked; no key from .env in the tree or the git
    - The quotas are snapshotted before, between and after the cases.
 2. **Real sponsored transactions through the FaucetSponsor.** These show the fee-attribution side: who pays for a valid request, a reverting body and a refused request. They include account B's control transaction.
 
-As soon as the vault reaches the water level, the first step of `verify` (a real `0x53` from A through QuotaGuardSponsor) is admitted, and the fee report shows the vault paying. No code change is needed.
+While the vault was below the water level (7 December), the node refused that first step with `errcode: 164` and `verify` recorded the refusal. After the vault was funded, the same code got the step admitted and paid by the vault (finding 0). No code change was needed.
 
 **Boundary A, identity and call isolation:**
 
@@ -225,24 +231,19 @@ A's and B's quotas are unchanged after all eight.
 
 **Boundary B, fee attribution and quota accounting:**
 
-| Case | What happens             | Expected                                                                       |
-| ---- | ------------------------ | ------------------------------------------------------------------------------ |
-| B1   | A makes a valid request  | accepted, A's txUsed 0 → 1 and spentWei 0 → 0.0002 PHRS (200,000 gas × 1 gwei) |
-| B2   | A replays B1's voucher   | `VoucherUsed`                                                                  |
-| B3   | A asks again within 60 s | `CooldownActive`                                                               |
-| B4   | B makes a valid request  | accepted, B's quota moves only by its own request                              |
+| Case | What happens             | Expected                                                                 |
+| ---- | ------------------------ | ------------------------------------------------------------------------ |
+| B1   | A makes a valid request  | accepted, A's txUsed +1 and spentWei +0.0002 PHRS (200,000 gas × 1 gwei) |
+| B2   | A replays B1's voucher   | `VoucherUsed`                                                            |
+| B3   | A asks again within 60 s | `CooldownActive`                                                         |
+| B4   | B makes a valid request  | accepted, B's quota moves only by its own request                        |
 
 ## What could not be established, and what it would take
 
-- **A `0x53` sponsored by QuotaGuardSponsor itself.**
-  - The vault needs **20 PHRS** locked at P = 1 gwei. The funder had 4 PHRS, so 3.85 PHRS is locked: **16.15 PHRS short**.
-  - Anyone can close the gap with `SponsorRegistry.lockFor(0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa)` and 16.15 PHRS, or the owner with `pnpm gasless vault --fund 16.15`.
-  - After that, `pnpm gasless verify` and `pnpm gasless send --as A --payer quota` produce the fully sponsored evidence, including the vault-side fee report.
-  - Until then, the policy is proven by direct `willPay` transactions, and settlement by FaucetSponsor transactions.
 - **Whether the node, for an included refused request, calls `willPay` again at execution or reuses its admission result.** Receipts carry no logs for the authorization phase, and `debug_traceTransaction` is not available. We saw the outcome (the sender paid) but not the mechanism.
 - **The exact admission rule that decides whether a refused request is dropped or included.**
-  - The protocol proposal says "invalid, no receipt". Atlantic included our over-allowance request and charged the sender.
-  - We have not tested a `willPay` that _reverts_, rather than returning false, inside a real `0x53`. That also needs a vault at the water level.
+  - The protocol proposal says "invalid, no receipt". Atlantic included both kinds of refusal we tried and charged the sender: a `willPay` that returned false (FaucetSponsor, finding 3) and one that reverted (QuotaGuardSponsor, finding 3).
+  - Both senders held enough PHRS to pay. We have not tested a refused request from a sender that cannot pay its own gas; it may be dropped at admission instead.
 
 ## Decisions
 
@@ -260,10 +261,10 @@ Each decision was made without asking, and the reason is recorded here.
   - The account is `uint32 txLimit, uint32 txUsed, uint40 lastSponsoredAt, uint72 budgetWei, uint72 spentWei` in one slot.
   - A budget of up to about 4,722 PHRS fits, which is enough for a per-user gas quota. It keeps `willPay` at one storage write.
 - **Vouchers are optional, but on in the deployment.** With an issuer set, every request needs a fresh voucher. That gives the dApp server per-action control on top of the quota. Set the issuer to zero to rely on quotas alone.
-- **The vault is funded with 3.85 PHRS, kept at P = 1 gwei, and left locked.**
-  - This is the most the funder allowed while keeping gas for the runs.
-  - A lower P would satisfy the water level, but then no transaction can pay the base fee (finding 2).
-  - Leaving the PHRS locked means anyone can top the vault up to 20 PHRS to finish the sponsored path. The owner can withdraw it at any time.
+- **The vault is kept at P = 1 gwei, the lowest usable max gas price.**
+  - A lower P would lower the water level, but then no transaction can pay the base fee (finding 2).
+  - Until 9 December the funder could lock only 3.85 PHRS. The owner then locked 16.2 PHRS more, to 20.05 PHRS.
+  - Every sponsored transaction lowers the vault, and below 20 PHRS the node refuses with `errcode: 164`. The 0.05 PHRS above the water level pays for a few hundred sponsored transactions at about 0.0001 PHRS each. The owner can withdraw everything at any time.
 - **Cooldown of 60 s on chain.** It is long enough that B3 always lands inside it at the RPC's pace, and short enough to rerun `verify`.
 - **The CLI is plain Node 24 TypeScript** (type stripping, `node --test`) with viem only. There is no build step and nothing to bundle.
 - **No code copied from the starter kit or other entries.** We used them only to check facts, and found finding 8 that way.

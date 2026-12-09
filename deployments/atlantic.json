@@ -15,7 +15,8 @@
     "vaultMaxGasPrice": "0xe01e21fed867e3fd5e1e7cfc2ab8cf88ef6323c5a3b388e34a20ef3eec752329",
     "setPolicyCooldown60": "0xe4207de63288ee8442e94ccc2514e315640d1b8a71cedb56164a4727db46bf9f",
     "fundVault3_85": "0x8b4fa328e2de64fada5f67c04e3d0a56387a9c50d96d00839129167c705420e9",
-    "vaultMaxGasPriceFinal": "0x526de8ea20bedc27dc74d2d74098225e80d10bf892d14c7b2c0719bdcbb623b1"
+    "vaultMaxGasPriceFinal": "0x526de8ea20bedc27dc74d2d74098225e80d10bf892d14c7b2c0719bdcbb623b1",
+    "fundVaultTo20_05": "0xc8629efb86aa42a792c21a1d6a716b20eb77890bc19cf1f122f0c652e137346d"
   },
   "deployedAtBlock": "34123727",
   "policy": {

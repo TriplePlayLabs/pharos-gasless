@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-12-07T12:09:55.137Z",
+  "generatedAt": "2026-12-09T08:41:53.732Z",
   "sponsor": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
   "counter": "0x409cc749cD3797DCb7398D675F9DcD49a4422170",
   "otherApp": "0x51e6A9f5Ac56a4011A4F2BFc47E08ABe24e724db",
   "policy": {
     "maxGasPerCall": "250000",
-    "cooldownSeconds": "10",
+    "cooldownSeconds": "60",
     "maxFeePerGas": "2000000000",
     "allowValue": false
   },
   "snapshots": {
     "initial": {
-      "block": "34124147",
+      "block": "34240464",
       "accounts": [
         {
           "role": "ACCOUNT_A",
           "address": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
           "exists": true,
-          "nonce": "0",
-          "balanceWei": "3000000000000000",
+          "nonce": "9",
+          "balanceWei": "12641364000000000",
           "quota": {
             "txLimit": 20,
-            "txUsed": 0,
+            "txUsed": 2,
             "budgetWei": "5000000000000000",
-            "spentWei": "0",
-            "lastSponsoredAt": 0
+            "spentWei": "407278000000000",
+            "lastSponsoredAt": 1796805424
           },
           "faucetAllowanceWei": "10000000000000000"
         },
@@ -32,14 +32,14 @@
           "role": "ACCOUNT_B",
           "address": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
           "exists": true,
-          "nonce": "0",
-          "balanceWei": "3000000000000000",
+          "nonce": "2",
+          "balanceWei": "12918956000000000",
           "quota": {
             "txLimit": 20,
-            "txUsed": 0,
+            "txUsed": 1,
             "budgetWei": "5000000000000000",
-            "spentWei": "0",
-            "lastSponsoredAt": 0
+            "spentWei": "200000000000000",
+            "lastSponsoredAt": 1796645383
           },
           "faucetAllowanceWei": "10000000000000000"
         },
@@ -47,8 +47,8 @@
           "role": "ACCOUNT_C",
           "address": "0x6479ec3C263F906e007808D9fE04cc2181128190",
           "exists": true,
-          "nonce": "0",
-          "balanceWei": "3000000000000000",
+          "nonce": "3",
+          "balanceWei": "12870616000000000",
           "quota": {
             "txLimit": 0,
             "txUsed": 0,
@@ -61,27 +61,27 @@
       ],
       "vault": {
         "payer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
-        "lockedWei": "3850000000000000000",
+        "lockedWei": "20049892431000000000",
         "maxGasPriceWei": "1000000000",
         "waterLevelWei": "20000000000000000000",
-        "shortfallWei": "16150000000000000000",
+        "shortfallWei": "0",
         "pendingWithdrawalWei": "0"
       }
     },
     "quotaAfterControl": {
       "ACCOUNT_A": {
         "txLimit": 20,
-        "txUsed": 0,
+        "txUsed": 3,
         "budgetWei": "5000000000000000",
-        "spentWei": "0",
-        "lastSponsoredAt": 0
+        "spentWei": "588490000000000",
+        "lastSponsoredAt": 1796805523
       },
       "ACCOUNT_B": {
         "txLimit": 20,
-        "txUsed": 0,
+        "txUsed": 1,
         "budgetWei": "5000000000000000",
-        "spentWei": "0",
-        "lastSponsoredAt": 0
+        "spentWei": "200000000000000",
+        "lastSponsoredAt": 1796645383
       },
       "ACCOUNT_C": {
         "txLimit": 0,
@@ -94,17 +94,17 @@
     "afterIdentityCases": {
       "ACCOUNT_A": {
         "txLimit": 20,
-        "txUsed": 0,
+        "txUsed": 3,
         "budgetWei": "5000000000000000",
-        "spentWei": "0",
-        "lastSponsoredAt": 0
+        "spentWei": "588490000000000",
+        "lastSponsoredAt": 1796805523
       },
       "ACCOUNT_B": {
         "txLimit": 20,
-        "txUsed": 0,
+        "txUsed": 1,
         "budgetWei": "5000000000000000",
-        "spentWei": "0",
-        "lastSponsoredAt": 0
+        "spentWei": "200000000000000",
+        "lastSponsoredAt": 1796645383
       },
       "ACCOUNT_C": {
         "txLimit": 0,
@@ -115,20 +115,20 @@
       }
     },
     "final": {
-      "block": "34124336",
+      "block": "34240669",
       "accounts": [
         {
           "role": "ACCOUNT_A",
           "address": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
           "exists": true,
-          "nonce": "8",
-          "balanceWei": "2641364000000000",
+          "nonce": "18",
+          "balanceWei": "12282667000000000",
           "quota": {
             "txLimit": 20,
-            "txUsed": 1,
+            "txUsed": 4,
             "budgetWei": "5000000000000000",
-            "spentWei": "200000000000000",
-            "lastSponsoredAt": 1796645322
+            "spentWei": "788490000000000",
+            "lastSponsoredAt": 1796805686
           },
           "faucetAllowanceWei": "10000000000000000"
         },
@@ -136,23 +136,23 @@
           "role": "ACCOUNT_B",
           "address": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
           "exists": true,
-          "nonce": "2",
-          "balanceWei": "2918956000000000",
+          "nonce": "4",
+          "balanceWei": "12837809000000000",
           "quota": {
             "txLimit": 20,
-            "txUsed": 1,
+            "txUsed": 2,
             "budgetWei": "5000000000000000",
-            "spentWei": "200000000000000",
-            "lastSponsoredAt": 1796645383
+            "spentWei": "400000000000000",
+            "lastSponsoredAt": 1796805702
           },
-          "faucetAllowanceWei": "9850254000000000"
+          "faucetAllowanceWei": "9902759000000000"
         },
         {
           "role": "ACCOUNT_C",
           "address": "0x6479ec3C263F906e007808D9fE04cc2181128190",
           "exists": true,
-          "nonce": "3",
-          "balanceWei": "2870616000000000",
+          "nonce": "6",
+          "balanceWei": "12741244000000000",
           "quota": {
             "txLimit": 0,
             "txUsed": 0,
@@ -165,10 +165,10 @@
       ],
       "vault": {
         "payer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
-        "lockedWei": "3850000000000000000",
+        "lockedWei": "20049801974000000000",
         "maxGasPriceWei": "1000000000",
         "waterLevelWei": "20000000000000000000",
-        "shortfallWei": "16150000000000000000",
+        "shortfallWei": "0",
         "pendingWithdrawalWei": "0"
       }
     }
@@ -177,53 +177,84 @@
     {
       "label": "A via QuotaGuardSponsor",
       "payer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
-      "admission": "rejected",
-      "rpcError": "errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL",
-      "vaultCheck": "locked 3.85 PHRS, water level M×G×P = 1000×20000000×1 gwei = 20 PHRS, short by 16.15 PHRS"
+      "admission": "accepted",
+      "hash": "0xb901bf0ed4265ea38c87357228b553c4c885be4ff10cdec5d48dcaef6038b6b9",
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0xb901bf0ed4265ea38c87357228b553c4c885be4ff10cdec5d48dcaef6038b6b9",
+      "attribution": {
+        "hash": "0xb901bf0ed4265ea38c87357228b553c4c885be4ff10cdec5d48dcaef6038b6b9",
+        "explorer": "https://atlantic.pharosscan.xyz/tx/0xb901bf0ed4265ea38c87357228b553c4c885be4ff10cdec5d48dcaef6038b6b9",
+        "type": "0x53",
+        "block": "34240470",
+        "status": "success",
+        "sender": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+        "designatedPayer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
+        "gasLimit": "181212",
+        "gasUsed": "90457",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "90457000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "12641364000000000",
+        "senderBalanceAfter": "12641364000000000",
+        "senderDeltaWei": "0",
+        "senderFeeChargedWei": "0",
+        "vault": {
+          "lockedBefore": "20049892431000000000",
+          "lockedAfter": "20049801974000000000",
+          "deltaWei": "-90457000000000",
+          "sponsoredFeesInBlockWei": "90457000000000",
+          "sponsoredTxsInBlock": 1,
+          "otherVaultWritesInBlock": 0,
+          "settlementMatches": true
+        },
+        "paidBy": "payer vault",
+        "logs": 2,
+        "explanation": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 90457000000000 wei in block 34240470, matching the block's sponsored fees (1 tx) = yes."
+      },
+      "vaultCheck": "locked 20.049892431 PHRS, water level M×G×P = 1000×20000000×1 gwei = 20 PHRS"
     }
   ],
   "control": {
     "label": "B control via FaucetSponsor",
     "payer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
     "admission": "accepted",
-    "hash": "0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
-    "explorer": "https://atlantic.pharosscan.xyz/tx/0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
+    "hash": "0x403623f1182f1c8002c8bf9787d3e1c22117c4bf558140c059dca9e607bae4c8",
+    "explorer": "https://atlantic.pharosscan.xyz/tx/0x403623f1182f1c8002c8bf9787d3e1c22117c4bf558140c059dca9e607bae4c8",
     "attribution": {
-      "hash": "0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0xf6a81340f29565fc07b23d895b650f7c0850787c3cffeceb1f5a32629f795fea",
+      "hash": "0x403623f1182f1c8002c8bf9787d3e1c22117c4bf558140c059dca9e607bae4c8",
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x403623f1182f1c8002c8bf9787d3e1c22117c4bf558140c059dca9e607bae4c8",
       "type": "0x53",
-      "block": "34124155",
+      "block": "34240483",
       "status": "success",
       "sender": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
       "designatedPayer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
-      "gasLimit": "149746",
-      "gasUsed": "88368",
+      "gasLimit": "97241",
+      "gasUsed": "54168",
       "effectiveGasPrice": "1000000000",
-      "feeWei": "88368000000000",
+      "feeWei": "54168000000000",
       "valueWei": "0",
-      "senderBalanceBefore": "3000000000000000",
-      "senderBalanceAfter": "3000000000000000",
+      "senderBalanceBefore": "12918956000000000",
+      "senderBalanceAfter": "12918956000000000",
       "senderDeltaWei": "0",
       "senderFeeChargedWei": "0",
       "vault": {
-        "lockedBefore": "999998611335000000000",
-        "lockedAfter": "999998522967000000000",
-        "deltaWei": "-88368000000000",
-        "sponsoredFeesInBlockWei": "88368000000000",
+        "lockedBefore": "999997645035000000000",
+        "lockedAfter": "999997590867000000000",
+        "deltaWei": "-54168000000000",
+        "sponsoredFeesInBlockWei": "54168000000000",
         "sponsoredTxsInBlock": 1,
         "otherVaultWritesInBlock": 0,
         "settlementMatches": true
       },
       "paidBy": "payer vault",
       "logs": 2,
-      "explanation": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 88368000000000 wei in block 34124155, matching the block's sponsored fees (1 tx) = yes."
+      "explanation": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 54168000000000 wei in block 34240483, matching the block's sponsored fees (1 tx) = yes."
     },
-    "vaultCheck": "locked 999.998611335 PHRS, water level M×G×P = 1000×20000000×20 gwei = 400 PHRS"
+    "vaultCheck": "locked 999.997645035 PHRS, water level M×G×P = 1000×20000000×20 gwei = 400 PHRS"
   },
   "cases": [
     {
-      "hash": "0xd900ce254ae121b0e72121c9876e7eb2b290714378d1a1d98fc1bdb5c1843aca",
-      "block": "34124173",
+      "hash": "0x0a32f05844645f869af4c928e5df081938fcb3f72e8a5c61a9c5507bc018729b",
+      "block": "34240500",
       "status": "reverted",
       "gasUsed": "32310",
       "feePaidBySenderWei": "32310000000000",
@@ -234,11 +265,11 @@
       "caller": "0x6479ec3C263F906e007808D9fE04cc2181128190",
       "expected": "Denied(SenderMismatch)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0xd900ce254ae121b0e72121c9876e7eb2b290714378d1a1d98fc1bdb5c1843aca"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x0a32f05844645f869af4c928e5df081938fcb3f72e8a5c61a9c5507bc018729b"
     },
     {
-      "hash": "0x1be2550f5ebb88b8342034891eda68f667404a0313f40fb0eb973fb4722deba4",
-      "block": "34124178",
+      "hash": "0x4f57a6dcd5278a6850b9d665a3ca476815c25d8fa92ff76b1144ba62a4428555",
+      "block": "34240508",
       "status": "reverted",
       "gasUsed": "45776",
       "feePaidBySenderWei": "45776000000000",
@@ -249,14 +280,14 @@
       "caller": "0x6479ec3C263F906e007808D9fE04cc2181128190",
       "expected": "Denied(VoucherInvalid)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x1be2550f5ebb88b8342034891eda68f667404a0313f40fb0eb973fb4722deba4"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x4f57a6dcd5278a6850b9d665a3ca476815c25d8fa92ff76b1144ba62a4428555"
     },
     {
-      "hash": "0xcfcbf554848dae149efdc70e64c306ba68d41980db111390f6c5623d4572502e",
-      "block": "34124186",
+      "hash": "0x892460df53ef548926305816ca331f15f915920c8dbb4332fae20c16b3cdcbfe",
+      "block": "34240515",
       "status": "reverted",
-      "gasUsed": "51298",
-      "feePaidBySenderWei": "51298000000000",
+      "gasUsed": "51286",
+      "feePaidBySenderWei": "51286000000000",
       "observedReason": "Denied(NoQuota)",
       "id": "A3",
       "group": "A: identity and call isolation",
@@ -264,14 +295,14 @@
       "caller": "0x6479ec3C263F906e007808D9fE04cc2181128190",
       "expected": "Denied(NoQuota)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0xcfcbf554848dae149efdc70e64c306ba68d41980db111390f6c5623d4572502e"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x892460df53ef548926305816ca331f15f915920c8dbb4332fae20c16b3cdcbfe"
     },
     {
-      "hash": "0x21b1f682519fe448a5edfa65ddbfba5a079a55508da0de3ff10e203a8488914f",
-      "block": "34124194",
+      "hash": "0x99e7391b1109c0d5a67b8bd7caec2f68c4fbf37ff06d0e6d072f49fefa01c618",
+      "block": "34240520",
       "status": "reverted",
-      "gasUsed": "33905",
-      "feePaidBySenderWei": "33905000000000",
+      "gasUsed": "33893",
+      "feePaidBySenderWei": "33893000000000",
       "observedReason": "Denied(TargetNotAllowed)",
       "id": "A4",
       "group": "A: identity and call isolation",
@@ -279,11 +310,11 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "Denied(TargetNotAllowed)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x21b1f682519fe448a5edfa65ddbfba5a079a55508da0de3ff10e203a8488914f"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x99e7391b1109c0d5a67b8bd7caec2f68c4fbf37ff06d0e6d072f49fefa01c618"
     },
     {
-      "hash": "0x08b4eccd4fa940578a096abe7faaf22ed633ed04ac541f84a8bc6f77ea898f42",
-      "block": "34124201",
+      "hash": "0x8a4764fe83032ec2876bac30b9a29e96b383cee56429aa8b4ad68020f939df10",
+      "block": "34240528",
       "status": "reverted",
       "gasUsed": "36994",
       "feePaidBySenderWei": "36994000000000",
@@ -294,14 +325,14 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "Denied(SelectorNotAllowed)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x08b4eccd4fa940578a096abe7faaf22ed633ed04ac541f84a8bc6f77ea898f42"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x8a4764fe83032ec2876bac30b9a29e96b383cee56429aa8b4ad68020f939df10"
     },
     {
-      "hash": "0x593a4e85420a0d973e83219447b198066650b23653deac164f55fcf68158bae0",
-      "block": "34124208",
+      "hash": "0x864cc3fc3c5202e307b329d9702bbf3b7813c3dd5ca922faab591d94fa968f8c",
+      "block": "34240535",
       "status": "reverted",
-      "gasUsed": "32340",
-      "feePaidBySenderWei": "32340000000000",
+      "gasUsed": "32310",
+      "feePaidBySenderWei": "32310000000000",
       "observedReason": "Denied(ValueNotAllowed)",
       "id": "A6",
       "group": "A: identity and call isolation",
@@ -309,11 +340,11 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "Denied(ValueNotAllowed)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x593a4e85420a0d973e83219447b198066650b23653deac164f55fcf68158bae0"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x864cc3fc3c5202e307b329d9702bbf3b7813c3dd5ca922faab591d94fa968f8c"
     },
     {
-      "hash": "0x7880f2e37f8559c333c16389a0706f3d1fd39a4e3e93564a6571eb5c880a6ddc",
-      "block": "34124245",
+      "hash": "0x789f01984c7796cf4454dab0f5ebf30a0b1f6572c0eb1df7fbf5df9f9816b9e0",
+      "block": "34240541",
       "status": "reverted",
       "gasUsed": "37190",
       "feePaidBySenderWei": "37190000000000",
@@ -324,11 +355,11 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "Denied(GasLimitTooHigh)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x7880f2e37f8559c333c16389a0706f3d1fd39a4e3e93564a6571eb5c880a6ddc"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x789f01984c7796cf4454dab0f5ebf30a0b1f6572c0eb1df7fbf5df9f9816b9e0"
     },
     {
-      "hash": "0x724c2e49be2d925f6bce737e8d27d77b8b3671f46d3bd41dd88effa13d132590",
-      "block": "34124281",
+      "hash": "0x44cef4da9b917d81c40beea75b63563a6d5197de5d0aca34ec328a40ecbc90e9",
+      "block": "34240588",
       "status": "reverted",
       "gasUsed": "37252",
       "feePaidBySenderWei": "37252000000000",
@@ -339,14 +370,14 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "Denied(FeeTooHigh)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x724c2e49be2d925f6bce737e8d27d77b8b3671f46d3bd41dd88effa13d132590"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x44cef4da9b917d81c40beea75b63563a6d5197de5d0aca34ec328a40ecbc90e9"
     },
     {
-      "hash": "0x7a1a8307d92c296bc6f5dabb528cead99c30ec5042c2e7d4d14764e43ad8ccce",
-      "block": "34124291",
+      "hash": "0x4820efa8aeaa8aafe5f0c2d5062cce5005e3e09aae97de4c22dc721c9ec2456b",
+      "block": "34240643",
       "status": "success",
-      "gasUsed": "81044",
-      "feePaidBySenderWei": "81044000000000",
+      "gasUsed": "81147",
+      "feePaidBySenderWei": "81147000000000",
       "observedReason": "None (accepted)",
       "sponsoredEvent": {
         "sender": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
@@ -354,8 +385,8 @@
         "selector": "0x773acdef",
         "txNonce": "0",
         "reservedWei": "200000000000000",
-        "txUsed": "1",
-        "spentWei": "200000000000000"
+        "txUsed": "4",
+        "spentWei": "788490000000000"
       },
       "id": "B1",
       "group": "B: fee attribution and quota accounting",
@@ -363,11 +394,11 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "None (accepted)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x7a1a8307d92c296bc6f5dabb528cead99c30ec5042c2e7d4d14764e43ad8ccce"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x4820efa8aeaa8aafe5f0c2d5062cce5005e3e09aae97de4c22dc721c9ec2456b"
     },
     {
-      "hash": "0x037bf48aa9997b33e81a6cc3a726149434cb0be8d6888d97902ec768018840ae",
-      "block": "34124297",
+      "hash": "0x894b0faeaeec73fe2e986c4ca9c0938c513eacec02dd5e4d09c1a4db4b07a240",
+      "block": "34240650",
       "status": "reverted",
       "gasUsed": "48306",
       "feePaidBySenderWei": "48306000000000",
@@ -378,11 +409,11 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "Denied(VoucherUsed)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x037bf48aa9997b33e81a6cc3a726149434cb0be8d6888d97902ec768018840ae"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x894b0faeaeec73fe2e986c4ca9c0938c513eacec02dd5e4d09c1a4db4b07a240"
     },
     {
-      "hash": "0x7dd63aa5bcd939ea3069879fe8ea901d72c059768e3aa384be071f9ca86b3785",
-      "block": "34124305",
+      "hash": "0x076793b286829b95180b8f576294dbfa07d60bd1bc6498d0f3e4f3de8ca86ae8",
+      "block": "34240658",
       "status": "reverted",
       "gasUsed": "51605",
       "feePaidBySenderWei": "51605000000000",
@@ -393,14 +424,14 @@
       "caller": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
       "expected": "Denied(CooldownActive)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0x7dd63aa5bcd939ea3069879fe8ea901d72c059768e3aa384be071f9ca86b3785"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x076793b286829b95180b8f576294dbfa07d60bd1bc6498d0f3e4f3de8ca86ae8"
     },
     {
-      "hash": "0xdf65ec05cf77b2b9c587fb5cfcc9e2170796b8709ca4f7fc297cf27cf1af27ad",
-      "block": "34124333",
+      "hash": "0x1b1e9e4893a36422c18c5ba256632bd1e18398de86202981e7924982c496e8f9",
+      "block": "34240666",
       "status": "success",
-      "gasUsed": "81044",
-      "feePaidBySenderWei": "81044000000000",
+      "gasUsed": "81147",
+      "feePaidBySenderWei": "81147000000000",
       "observedReason": "None (accepted)",
       "sponsoredEvent": {
         "sender": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
@@ -408,8 +439,8 @@
         "selector": "0x773acdef",
         "txNonce": "0",
         "reservedWei": "200000000000000",
-        "txUsed": "1",
-        "spentWei": "200000000000000"
+        "txUsed": "2",
+        "spentWei": "400000000000000"
       },
       "id": "B4",
       "group": "B: fee attribution and quota accounting",
@@ -417,7 +448,7 @@
       "caller": "0x951Ecbfd6334B8f404Fa966Ede913FB165D198f4",
       "expected": "None (accepted)",
       "pass": true,
-      "explorer": "https://atlantic.pharosscan.xyz/tx/0xdf65ec05cf77b2b9c587fb5cfcc9e2170796b8709ca4f7fc297cf27cf1af27ad"
+      "explorer": "https://atlantic.pharosscan.xyz/tx/0x1b1e9e4893a36422c18c5ba256632bd1e18398de86202981e7924982c496e8f9"
     }
   ],
   "summary": "12/12 boundary cases behaved as expected"
