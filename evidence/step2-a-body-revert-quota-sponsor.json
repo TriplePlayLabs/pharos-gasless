@@ -1,0 +1,30 @@
+{
+  "hash": "0x430cd23b672514283e6b88b4915ad0480e6711420bca151d571d85853b1a695b",
+  "explorer": "https://atlantic.pharosscan.xyz/tx/0x430cd23b672514283e6b88b4915ad0480e6711420bca151d571d85853b1a695b",
+  "type": "0x53",
+  "block": "34806917",
+  "status": "reverted",
+  "sender": "0x6a8e94da7b873b181BE846f26DA6C94a3D14eb01",
+  "designatedPayer": "0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa",
+  "gasLimit": "120000",
+  "gasUsed": "78433",
+  "effectiveGasPrice": "1000000000",
+  "feeWei": "78433000000000",
+  "valueWei": "0",
+  "senderBalanceBefore": "11923940000000000",
+  "senderBalanceAfter": "11923940000000000",
+  "senderDeltaWei": "0",
+  "senderFeeChargedWei": "0",
+  "vault": {
+    "lockedBefore": "20049406128000000000",
+    "lockedAfter": "20049327695000000000",
+    "deltaWei": "-78433000000000",
+    "sponsoredFeesInBlockWei": "78433000000000",
+    "sponsoredTxsInBlock": 1,
+    "otherVaultWritesInBlock": 0,
+    "settlementMatches": true
+  },
+  "paidBy": "payer vault",
+  "logs": 1,
+  "explanation": "Sponsored: the sender's balance moved by nothing; the payer's vault dropped by 78433000000000 wei in block 34806917, matching the block's sponsored fees (1 tx) = yes."
+}

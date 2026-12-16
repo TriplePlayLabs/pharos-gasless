@@ -1,0 +1,23 @@
+# Boundary 2 side records, 16 December 2026 (pnpm gasless output, verbatim)
+
+## pnpm gasless preflight --as A --payer quota --call ping:0 --gas 120000
+0x53 nonce 28 to 0x409cc749cD3797DCb7398D675F9DcD49a4422170 (0x773acdef)
+  payer 0x394Ee3C6D02Be29b1557590cBF2f6870fc3D0dDa, gasLimit 120000, maxFee 1000000000 wei
+  PASS  payer is a contract: contract payer: willPay authorizes
+  PASS  vault at or above water level: locked 20.049327695 PHRS, water level M×G×P = 1000×20000000×1 gwei = 20 PHRS
+  PASS  no pending vault withdrawal: pending 0 PHRS
+  PASS  max fee within vault max gas price: maxFeePerGas 1 gwei vs vault max 1 gwei
+  PASS  sender covers value: sender balance 0.01192394 PHRS, value 0 PHRS
+  PASS  willPay accepts: returned true
+  FAIL  body succeeds: body reverts: reverted with data 0x7c946ed7
+  PASS  gas limit within chain cap: gasLimit 120000, payer exposure gasLimit×maxFee = 0.00012 PHRS
+  verdict: ready to broadcast
+
+## pnpm gasless status before the send (block before 34806917)
+  vault locked 20.049406128 PHRS, max gas price 1000000000 wei, pending 0 PHRS
+  ACCOUNT_A: tx 6/20, spent 0.001169717 PHRS of 0.005 PHRS, last 1797452722
+
+## pnpm gasless status after the send (block 34806917 and later)
+  vault locked 20.049327695 PHRS, max gas price 1000000000 wei, pending 0 PHRS
+  ACCOUNT_A: tx 7/20, spent 0.001289717 PHRS of 0.005 PHRS, last 1797452879
+  (block 34807399)
