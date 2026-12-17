@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-17",
+  "note": "v1 vault moved to the v2 vault on Pharos Atlantic (chain 688689)",
+  "transactions": [
+    {
+      "step": "v1 requestVaultWithdrawal",
+      "hash": "0xac369bb49b0b03a2087899558daa100573e63fd9cf911d50afaec1d0b1f8d2b4",
+      "blockNumber": 34819573,
+      "status": "success",
+      "from": "0xfbf16d1466e7ace797177bac6bd32993cc14cbcc",
+      "to": "0x394ee3c6d02be29b1557590cbf2f6870fc3d0dda",
+      "gasUsed": 324139
+    },
+    {
+      "step": "v1 claimVaultWithdrawal",
+      "hash": "0x674d88b4b66e207e09d23f9a454d0e278cd3e79a5a1f1076b003df7eb76eb412",
+      "blockNumber": 34819843,
+      "status": "success",
+      "from": "0xfbf16d1466e7ace797177bac6bd32993cc14cbcc",
+      "to": "0x394ee3c6d02be29b1557590cbf2f6870fc3d0dda",
+      "gasUsed": 59737
+    },
+    {
+      "step": "v2 fundVault 20.6 PHRS",
+      "hash": "0x7cf2da402a828959ae351f29b8ff5caa679a465a6ebf568090966f8fe9fabb39",
+      "blockNumber": 34819858,
+      "status": "success",
+      "from": "0xfbf16d1466e7ace797177bac6bd32993cc14cbcc",
+      "to": "0x501f837e92d1c62230e6393251c63f1f736cdb73",
+      "gasUsed": 73326
+    },
+    {
+      "step": "v2 setPoolCap 0.5 PHRS",
+      "hash": "0x6ba4a68b585ae327e267d504cd00f621e8b16113f34e05695cec4e9ce824ec08",
+      "blockNumber": 34819869,
+      "status": "success",
+      "from": "0xfbf16d1466e7ace797177bac6bd32993cc14cbcc",
+      "to": "0x501f837e92d1c62230e6393251c63f1f736cdb73",
+      "gasUsed": 67913
+    }
+  ]
+}
