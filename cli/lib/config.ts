@@ -40,10 +40,13 @@ export const ROLES = [
 ] as const;
 export type Role = (typeof ROLES)[number];
 
-export interface RoleKey {
-  readonly role: Role;
+export interface SignerKey {
   readonly address: Address;
   readonly privateKey: Hex;
+}
+
+export interface RoleKey extends SignerKey {
+  readonly role: Role;
 }
 
 let envLoaded = false;

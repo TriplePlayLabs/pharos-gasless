@@ -63,7 +63,9 @@
       "allowForwarderExecute": "0x094264fdd471b591d9f2cea17503b40ce17e3a2ed86ae6cc5f975abeeff9e925",
       "allowSessionCounterPing": "0x9afee68fdfc4540715ffb286189cb1c3618235df39c491110dcc92f8344e13e6",
       "setQuotaManager": "0x42f2ed530388b6c2e8260b5577cdb1def6812e12e9ff11a3256e2db800c1eec3",
-      "forwarderAllowPing": "0xdd162eef4988daf8fda60308565e576bf07066693b61cb4414a2f482cb91ed1f"
+      "forwarderAllowPing": "0xdd162eef4988daf8fda60308565e576bf07066693b61cb4414a2f482cb91ed1f",
+      "fundVault": "0x7cf2da402a828959ae351f29b8ff5caa679a465a6ebf568090966f8fe9fabb39",
+      "setPoolCap": "0x6ba4a68b585ae327e267d504cd00f621e8b16113f34e05695cec4e9ce824ec08"
     }
   }
 }

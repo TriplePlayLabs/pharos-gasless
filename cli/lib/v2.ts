@@ -1,9 +1,23 @@
 // QuotaGuardSponsorV2 and the session-key contracts: ABIs, the v2 voucher (bound to the exact calldata,
 // gas limit and fee) and the EIP-712 session grant. `v2.test.ts` cross-checks these against the build.
-import { encodeFunctionData, hashTypedData, keccak256, parseAbi, type Address, type Hex } from 'viem';
+import {
+  BaseError,
+  ContractFunctionRevertedError,
+  decodeErrorResult,
+  decodeEventLog,
+  encodeFunctionData,
+  hashTypedData,
+  keccak256,
+  parseAbi,
+  type Address,
+  type Hex,
+  type TransactionReceipt,
+} from 'viem';
 import { signTypedData } from 'viem/accounts';
 
-import { PAYMENT_CONTEXT } from './abi.ts';
+import { PAYMENT_CONTEXT, reasonName } from './abi.ts';
+import { redact } from './config.ts';
+import { explainRevert } from './send.ts';
 import { packVoucher, selectorOf } from './sponsorship.ts';
 
 const ACCOUNT = '(uint32 txLimit, uint32 txUsed, uint40 lastSponsoredAt, uint72 budgetWei, uint72 spentWei)';
@@ -15,6 +29,7 @@ export const quotaGuardV2Abi = parseAbi([
   `function willPay(${PAYMENT_CONTEXT} ctx) returns (bool)`,
   `function preflight(${PAYMENT_CONTEXT} ctx) view returns (uint8 reason, uint256 reservedWei, address quotaHolder)`,
   `function accountOf(address who) view returns (${ACCOUNT})`,
+  'function policy() view returns (uint64 maxGasPerCall, uint64 cooldownSeconds, uint120 maxFeePerGas, bool allowValue)',
   'function managedAccount(address who) view returns (bool)',
   `function manager() view returns (address account, uint32 txLimit, uint72 budgetWei, uint256 subCapWei)`,
   'function managerAllocatedWei() view returns (uint256)',
@@ -34,6 +49,7 @@ export const quotaGuardV2Abi = parseAbi([
   'function setPoolCap(uint256 poolCap)',
   'function fundVault() payable',
   'function setVaultMaxGasPrice(uint256 maxGasPrice)',
+  'event Sponsored(address indexed sender, address indexed target, bytes4 indexed selector, uint64 txNonce, uint256 reservedWei, uint32 txUsed, uint72 spentWei)',
   'event AccountActivated(address indexed account, address indexed by)',
   'event SessionCharged(address indexed account, address indexed sessionKey, uint256 reservedWei)',
   'error Denied(uint8 reason)',
@@ -54,6 +70,9 @@ export const forwarderAbi = parseAbi([
   'function revokeBelow(uint256 nonce)',
   'function setCallPermission(address target, bytes4 selector, bool allowed)',
   'function isAllowedCall(address target, bytes4 selector) view returns (bool)',
+  'event Executed(bytes32 indexed grantDigest, address indexed account, address indexed sessionKey, address target, bytes4 selector, bool success, uint32 txsUsed, uint128 feeWeiUsed)',
+  'event Revoked(address indexed account, uint256 nonce)',
+  'error SessionDenied(uint8 reason)',
 ]);
 
 export const sessionCounterAbi = parseAbi([
@@ -75,6 +94,68 @@ export const SESSION_CHECKS = [
   'FeeLimitReached',
   'BadSignature',
 ] as const;
+
+export type SessionCheck = (typeof SESSION_CHECKS)[number];
+
+export function sessionCheckName(code: number): SessionCheck | `Unknown(${number})` {
+  return SESSION_CHECKS[code] ?? `Unknown(${code})`;
+}
+
+/** Decodes custom errors from QuotaGuardSponsorV2 and SessionForwarder, falling back to explainRevert. */
+export function explainV2Revert(err: unknown): string {
+  const format = (errorName: string, args: readonly unknown[] | undefined): string => {
+    if (errorName === 'Denied') return `Denied(${reasonName(Number(args?.[0]))})`;
+    if (errorName === 'SessionDenied') return `SessionDenied(${sessionCheckName(Number(args?.[0]))})`;
+    if (args && args.length > 0) return `${errorName}(${args.map((a) => String(a)).join(', ')})`;
+    return errorName;
+  };
+  if (err instanceof BaseError) {
+    const reverted = err.walk((e) => e instanceof ContractFunctionRevertedError);
+    if (reverted instanceof ContractFunctionRevertedError && reverted.data?.errorName) {
+      return format(reverted.data.errorName, reverted.data.args);
+    }
+    const raw = (err.walk((e) => typeof (e as { data?: unknown }).data === 'string') as { data?: Hex } | null)?.data;
+    if (raw) {
+      for (const abi of [quotaGuardV2Abi, forwarderAbi] as const) {
+        try {
+          const decoded = decodeErrorResult({ abi, data: raw });
+          return format(decoded.errorName, decoded.args);
+        } catch {
+          // try next ABI
+        }
+      }
+    }
+    if (err.details) return redact(err.details);
+  }
+  return explainRevert(err);
+}
+
+export interface V2ReceiptEvents {
+  readonly sponsored?: Record<string, string>;
+  readonly sessionCharged?: Record<string, string>;
+  readonly executed?: Record<string, string>;
+}
+
+export function decodeV2Events(receipt: TransactionReceipt): V2ReceiptEvents {
+  let sponsored: Record<string, string> | undefined;
+  let sessionCharged: Record<string, string> | undefined;
+  let executed: Record<string, string> | undefined;
+  for (const log of receipt.logs) {
+    for (const abi of [quotaGuardV2Abi, forwarderAbi] as const) {
+      try {
+        const ev = decodeEventLog({ abi, data: log.data, topics: log.topics });
+        const fields = Object.fromEntries(Object.entries(ev.args).map(([k, v]) => [k, String(v)]));
+        if (ev.eventName === 'Sponsored') sponsored = fields;
+        else if (ev.eventName === 'SessionCharged') sessionCharged = fields;
+        else if (ev.eventName === 'Executed') executed = fields;
+        break;
+      } catch {
+        // log belongs to another contract or ABI
+      }
+    }
+  }
+  return { sponsored, sessionCharged, executed };
+}
 
 // ------------------------------------------------------------------ voucher v2
 
@@ -177,6 +258,11 @@ export function grantTypedData(g: Grant, forwarder: Address, chainId: number) {
 
 export const grantDigest = (g: Grant, forwarder: Address, chainId: number): Hex =>
   hashTypedData(grantTypedData(g, forwarder, chainId));
+
+/** Signs an EIP-712 session grant off chain (no transaction, no gas). */
+export async function signGrant(g: Grant, forwarder: Address, chainId: number, signerKey: Hex): Promise<Hex> {
+  return signTypedData({ privateKey: signerKey, ...grantTypedData(g, forwarder, chainId) });
+}
 
 const grantArg = (g: Grant) => ({ ...g, selectors: [...g.selectors] });
 

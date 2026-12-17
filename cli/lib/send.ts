@@ -21,7 +21,7 @@ import {
   SPONSOR_REGISTRY,
   errorText,
   redact,
-  type RoleKey,
+  type SignerKey,
 } from './config.ts';
 import { client, rpc, wallet } from './rpc.ts';
 import { calldataGas, paymentContextOf, willPayCalldata } from './sponsorship.ts';
@@ -43,7 +43,7 @@ export interface VaultState {
 }
 
 export interface SponsoredRequest {
-  readonly sender: RoleKey;
+  readonly sender: SignerKey;
   readonly payer: Address;
   readonly to: Address;
   readonly data: Hex;
@@ -264,7 +264,7 @@ export async function waitForReceipt(
 }
 
 /** Signs and broadcasts a 0x53 transaction. A node rejection is a result, not an exception. */
-export async function sendSponsored(fields: SponsoredTxFields, sender: RoleKey): Promise<SendResult> {
+export async function sendSponsored(fields: SponsoredTxFields, sender: SignerKey): Promise<SendResult> {
   const signed = await signSponsoredTx(fields, sender.privateKey);
   if (signed.sender !== sender.address) throw new Error('signature does not recover to the sender');
   try {
@@ -280,8 +280,8 @@ export async function sendSponsored(fields: SponsoredTxFields, sender: RoleKey):
 
 /** Broadcasts an ordinary EIP-1559 transaction paid by the sender and returns its hash at once. */
 export async function broadcastNormal(
-  key: RoleKey,
-  tx: { to: Address; data?: Hex; value?: bigint; gas?: bigint },
+  key: SignerKey,
+  tx: { to: Address; data?: Hex; value?: bigint; gas?: bigint; maxFeePerGas?: bigint },
 ): Promise<Hex> {
   const w = wallet(key);
   const c = client();
@@ -294,15 +294,15 @@ export async function broadcastNormal(
     data: tx.data,
     value: tx.value,
     gas,
-    maxFeePerGas: 2n * DEFAULT_MAX_FEE,
+    maxFeePerGas: tx.maxFeePerGas ?? 2n * DEFAULT_MAX_FEE,
     maxPriorityFeePerGas: 0n,
   });
 }
 
 /** Sends an ordinary EIP-1559 transaction paid by the sender and waits for its receipt. */
 export async function sendNormal(
-  key: RoleKey,
-  tx: { to: Address; data?: Hex; value?: bigint; gas?: bigint },
+  key: SignerKey,
+  tx: { to: Address; data?: Hex; value?: bigint; gas?: bigint; maxFeePerGas?: bigint },
 ): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
   const hash = await broadcastNormal(key, tx);
   const receipt = await waitForReceipt(hash);
@@ -311,7 +311,7 @@ export async function sendNormal(
 }
 
 /** Deploys creation bytecode (with encoded constructor args appended) from the given key. */
-export async function deploy(key: RoleKey, bytecode: Hex): Promise<{ hash: Hex; address: Address }> {
+export async function deploy(key: SignerKey, bytecode: Hex): Promise<{ hash: Hex; address: Address }> {
   const w = wallet(key);
   const gas = (await client().estimateGas({ account: key.address, data: bytecode })) + 100_000n;
   const hash = await w.sendTransaction({

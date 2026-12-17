@@ -12,7 +12,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-import { atlantic, rpcUrl, type RoleKey } from './config.ts';
+import { atlantic, rpcUrl, type SignerKey } from './config.ts';
 
 const MIN_INTERVAL_MS = Number(process.env.PHAROS_RPC_MIN_INTERVAL_MS || 650);
 const MAX_RETRIES = 6;
@@ -67,7 +67,7 @@ export function client(): PublicClient {
   return publicClient;
 }
 
-export function wallet(key: RoleKey): WalletClient & { account: Account } {
+export function wallet(key: SignerKey): WalletClient & { account: Account } {
   return createWalletClient({
     chain: atlantic,
     transport: sharedTransport(),

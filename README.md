@@ -248,6 +248,21 @@ A session key lets an app act for your wallet for a short time, within limits yo
 
 In the demo, tick "Send through a session key". If your browser has a wallet extension, it is the main wallet: it signs the proof and the grant (no gas) and never sends a transaction. Otherwise the page makes a second new wallet to play that part.
 
+## Verify v2
+
+`pnpm gasless verify-v2` runs the on-chain verification suite for `QuotaGuardSponsorV2`, `SessionForwarder` and `SessionCounter` and writes the receipts, block snapshots, fee attributions and parent-block revert replays to `evidence/verify-v2.json`.
+
+```sh
+pnpm gasless verify-v2 --dry-run   # read-only eth_call / simulation only; sends nothing
+pnpm gasless verify-v2 --yes       # runs idempotent setup and broadcasts at 1 gwei (prompts without --yes)
+```
+
+Before sending anything, it checks that the v2 vault is at or above the water level, ensures small v2 quotas for A and B without touching existing quotas in a forbidden way, and creates a fresh in-memory session key per run (activated with 1 wei). It proves:
+
+- **CONTROL (`0x53`):** B sends a sponsored call through `QuotaGuardSponsorV2`; B pays 0 and the vault delta matches the block's sponsored fees.
+- **SESSION_OK (`0x53`):** A signs one EIP-712 grant off chain; the fresh session key sends a sponsored call through `SessionForwarder`; `SessionCounter` credits A (ERC-2771), the session key pays 0 and has no quota, and A's v2 quota is charged.
+- **13 boundary cases (no quota moved):** expired grant (`Expired`), selector not in grant (`SelectorNotGranted`), target not allowed for sessions (`TargetNotAllowed`), revoked grant via `revoke(nonce)` (`Revoked`), replayed grant beyond its tx cap (`TxLimitReached`), grant signed for another chain or another forwarder (`BadSignature`), v2 voucher calldata / gasLimit / maxFeePerGas mismatches (`VoucherInvalid`), C with no quota (`NoQuota`), quota manager refused on an existing account (`AccountNotNew`), and `setPoolCap` above vault headroom refused (`PoolCapAboveHeadroom`, preflight `eth_call`).
+
 ## Watch the vault
 
 `pnpm gasless watch` prints one status line per round (default every 60 s): the locked balance, the water level W = 1,000 × 20,000,000 × P, the headroom above W, any pending withdrawal, the pool and each account's quota. All of it is read in one Multicall3 `eth_call` per round.

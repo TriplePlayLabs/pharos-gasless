@@ -5,6 +5,7 @@ import { deployV2Command, v2VaultCommand } from './commands/deployV2.ts';
 import { preflightCommand, reportCommand, sendCommand } from './commands/tx.ts';
 import { vaultCommand } from './commands/vault.ts';
 import { verifyCommand } from './commands/verify.ts';
+import { verifyV2Command } from './commands/verifyV2.ts';
 import { warmupCommand } from './commands/warmup.ts';
 import { watchCommand } from './commands/watch.ts';
 import { errorText } from './lib/config.ts';
@@ -30,6 +31,9 @@ const HELP = `pnpm gasless <command>
   report <txHash> …          who paid: receipt, sender balance and vault settlement
   warmup                     FaucetSponsor warmup: activation, valid, rejected, app revert
   verify                     boundary verification on QuotaGuardSponsor (writes evidence/)
+  verify-v2 [--dry-run] [--yes]
+                             end-to-end verification on QuotaGuardSponsorV2 + SessionForwarder + SessionCounter
+                             (writes evidence/verify-v2.json; --dry-run simulates via eth_call only)
   watch [--interval 60] [--warn-below PHRS] [--webhook https://…] [--accounts 0x…,0x…]
         [--top-up PHRS --max-total PHRS [--max-daily PHRS] (--yes | --dry-run)] [--once]
                              poll the vault, water level and quotas (one Multicall3 call per round);
@@ -78,6 +82,8 @@ async function main(): Promise<void> {
       return warmupCommand();
     case 'verify':
       return verifyCommand();
+    case 'verify-v2':
+      return verifyV2Command({ dryRun: args.flags['dry-run'] === true, yes: args.flags.yes === true });
     case 'watch':
       return watchCommand(args);
     default:

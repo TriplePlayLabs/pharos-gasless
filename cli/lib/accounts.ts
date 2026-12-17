@@ -25,12 +25,21 @@ export async function accountState(address: Address): Promise<AccountState> {
 }
 
 /** Makes sure `role` exists and holds at least `minWei`, topping it up from the funder. */
-export async function ensureFunded(role: Role, minWei: bigint): Promise<{ state: AccountState; fundingTx?: Hex }> {
+export async function ensureFunded(
+  role: Role,
+  minWei: bigint,
+  maxFeePerGas?: bigint,
+): Promise<{ state: AccountState; fundingTx?: Hex }> {
   const address = roleAddress(role);
   const state = await accountState(address);
   if (state.exists && state.balanceWei >= minWei) return { state };
   const amount = minWei - state.balanceWei;
-  const { hash, receipt } = await sendNormal(roleKey('FUNDER'), { to: address, value: amount, gas: 21_000n });
+  const { hash, receipt } = await sendNormal(roleKey('FUNDER'), {
+    to: address,
+    value: amount,
+    gas: 21_000n,
+    maxFeePerGas,
+  });
   if (receipt.status !== 'success') throw new Error(`funding ${role} failed in ${hash}`);
   console.log(`  funded ${role} ${address} with ${phrs(amount)} (${hash})`);
   return { state: await accountState(address), fundingTx: hash };

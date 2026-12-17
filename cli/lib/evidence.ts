@@ -3,7 +3,7 @@ import { decodeEventLog, numberToHex, type Address, type Hex, type TransactionRe
 
 import { accountState } from './accounts.ts';
 import { faucetSponsorAbi, quotaGuardAbi } from './abi.ts';
-import { FAUCET_SPONSOR, roleAddress, type Role, type RoleKey } from './config.ts';
+import { FAUCET_SPONSOR, roleAddress, type Role, type SignerKey } from './config.ts';
 import { client, rpc } from './rpc.ts';
 import { explainRevert, sendNormal, vaultState } from './send.ts';
 import { willPayCalldata, type PaymentContext } from './sponsorship.ts';
@@ -102,11 +102,23 @@ const DIRECT_CALL_GAS = 300_000n;
  * Calls willPay in an ordinary transaction paid by `caller`. The receipt shows accept (success, with a
  * Sponsored event) or reject (reverted); the reason is read by replaying the call at the parent block.
  */
-export async function directWillPay(caller: RoleKey, sponsor: Address, ctx: PaymentContext): Promise<DirectCall> {
+export async function directWillPay(
+  caller: SignerKey,
+  sponsor: Address,
+  ctx: PaymentContext,
+  opts?: { readonly maxFeePerGas?: bigint; readonly explain?: (err: unknown) => string },
+): Promise<DirectCall> {
   const data = willPayCalldata(ctx);
-  const { hash, receipt } = await sendNormal(caller, { to: sponsor, data, gas: DIRECT_CALL_GAS });
+  const { hash, receipt } = await sendNormal(caller, {
+    to: sponsor,
+    data,
+    gas: DIRECT_CALL_GAS,
+    maxFeePerGas: opts?.maxFeePerGas,
+  });
   const observedReason =
-    receipt.status === 'success' ? 'None (accepted)' : await replayReason(caller.address, sponsor, data, receipt);
+    receipt.status === 'success'
+      ? 'None (accepted)'
+      : await replayReason(caller.address, sponsor, data, receipt, { explain: opts?.explain });
   return {
     hash,
     block: receipt.blockNumber.toString(),
@@ -118,15 +130,23 @@ export async function directWillPay(caller: RoleKey, sponsor: Address, ctx: Paym
   };
 }
 
-async function replayReason(from: Address, to: Address, data: Hex, receipt: TransactionReceipt): Promise<string> {
+export async function replayReason(
+  from: Address,
+  to: Address,
+  data: Hex,
+  receipt: TransactionReceipt,
+  opts?: { readonly gas?: bigint; readonly explain?: (err: unknown) => string },
+): Promise<string> {
+  const gas = opts?.gas ?? DIRECT_CALL_GAS;
+  const explain = opts?.explain ?? explainRevert;
   try {
     await rpc('eth_call', [
-      { from, to, data, gas: numberToHex(DIRECT_CALL_GAS), gasPrice: numberToHex(receipt.effectiveGasPrice) },
+      { from, to, data, gas: numberToHex(gas), gasPrice: numberToHex(receipt.effectiveGasPrice) },
       numberToHex(receipt.blockNumber - 1n),
     ]);
     return 'replay did not revert (state changed within the block)';
   } catch (err) {
-    return explainRevert(err);
+    return explain(err);
   }
 }
 
